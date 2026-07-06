@@ -1,6 +1,7 @@
 import React, {useState} from 'react'
 import { FaBars } from 'react-icons/fa';
 import AdminSidebar from './AdminSidebar';
+import { Outlet } from 'react-router-dom';
 
 export default function AdminLayout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -29,7 +30,9 @@ export default function AdminLayout() {
            <AdminSidebar />
          </div>
          {/* main content for mobile */}
-            <div className="flex-1 p-4">Main Content</div>
+            <div className="flex-grow p-6 overflow-auto">
+              <Outlet />
+            </div>
        </div>
     </div>
    

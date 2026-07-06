@@ -35,8 +35,9 @@ function App() {
         </Route>
 
         {/* admin layout */}
-        <Route path="/admin" element={<AdminLayout />} />
-        {/* <Route path="/admin" element={<AdminLayout />} /> */}
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route index element={<AdminHomePage />} />
+        </Route>
       </Routes>
     </BrowserRouter>
   );
