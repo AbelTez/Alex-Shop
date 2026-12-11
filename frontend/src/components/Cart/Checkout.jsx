@@ -1,33 +1,22 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useCart } from "../../context/cartContext";
 import PaypalButton from "./PaypalButton";
-
-const cart = {
-  cartProducts: [
-    {
-      productId: 1,
-      name: "T-shirt",
-      size: "M",
-      color: "Red",
-      quantity: 2,
-      price: 19.99,
-      image: "https://picsum.photos/200?random=1",
-    },
-    {
-      productId: 2,
-      name: "Jeans",
-      size: "32",
-      color: "Blue",
-      quantity: 1,
-      price: 49.99,
-      image: "https://picsum.photos/200?random=2",
-    },
-  ],
-  totalPrice: 99.97,
-};
 
 export default function Checkout() {
   const navigate = useNavigate();
+  const {
+    items,
+    itemCount,
+    hasUnavailableItems,
+    subtotal,
+    discountAmount,
+    shippingCost,
+    total,
+    appliedCoupon,
+    removeItem,
+    clearCart,
+  } = useCart();
   const [checkoutId, setCheckoutId] = useState(null);
 
   const [shippingAddress, setShippingAddress] = useState({
@@ -43,13 +32,32 @@ export default function Checkout() {
   // Fixed typo: hundle -> handle
   const handleCreateCheckout = (e) => {
     e.preventDefault();
+    if (hasUnavailableItems || itemCount === 0) return;
     setCheckoutId("1234567890");
   };
 
   const handlePaypalSuccess = (detail) => {
     console.log("Payment successful!", detail);
+    clearCart();
     navigate("/order-confirmation");
   };
+
+  if (items.length === 0) {
+    return (
+      <div className="mx-auto max-w-2xl px-6 py-20 text-center">
+        <h2 className="text-2xl font-bold text-gray-900">Your cart is empty</h2>
+        <p className="mt-2 text-sm text-gray-500">
+          Add items to your cart before proceeding to checkout.
+        </p>
+        <Link
+          to="/collections/all"
+          className="mt-6 inline-block rounded-full bg-black px-6 py-3 text-sm font-semibold text-white transition hover:bg-gray-800"
+        >
+          Browse Collections
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 max-w-7xl mx-auto py-10 px-6 tracking-tighter">
@@ -206,7 +214,12 @@ export default function Checkout() {
           </div>
 
           <div className="mt-6">
-            {!checkoutId ? (
+            {hasUnavailableItems ? (
+              <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+                Remove sold-out or unavailable items from your order summary
+                before continuing to payment.
+              </div>
+            ) : !checkoutId ? (
               <button
                 type="submit"
                 className="w-full bg-black text-white py-3 rounded-lg font-semibold hover:bg-gray-800 transition-colors"
@@ -217,9 +230,9 @@ export default function Checkout() {
               <div className="p-4 bg-gray-50 border rounded-md text-center">
                 <p className="text-sm text-gray-500 mt-1">Pay with PayPal</p>
                 <PaypalButton
-                  amount={cart.totalPrice}
+                  amount={total}
                   onSuccess={handlePaypalSuccess}
-                  onError={(err) => alert("Payment failed please try again")}
+                  onError={() => alert("Payment failed please try again")}
                 />
               </div>
             )}
@@ -230,40 +243,69 @@ export default function Checkout() {
       <div className="bg-gray-50 p-6 rounded-lg">
         <h3 className="text-lg mb-4">Order Summary</h3>
         <div className="border-t py-4 mb-4">
-          {cart.cartProducts.map((product, index) => (
+          {items.map((product) => (
             <div
-              key={index}
-              className="flex item-start justify-between py-2 border-b"
+              key={product.sku}
+              className={`flex items-start justify-between py-3 border-b ${
+                product.isUnavailable ? "bg-red-50/70 px-2 rounded" : ""
+              }`}
             >
               <div className="flex items-start">
                 <img
                   src={product.image}
                   alt={product.name}
-                  className="w-20 h-24 object-cover mr-4"
+                  className={`w-20 h-24 object-cover mr-4 rounded ${
+                    product.isUnavailable ? "opacity-50 grayscale" : ""
+                  }`}
                 />
                 <div>
-                  <h3 className="text-md">{product.name}</h3>
-                  <p className="text-gray-500">${product.price.toFixed(2)}</p>
-                  <p className="text-sm text-gray-500">
-                    Color: {product.color}
-                  </p>
+                  <h3 className="text-md font-medium">{product.name}</h3>
+                  {product.isUnavailable ? (
+                    <div className="mt-1 space-y-1">
+                      <p className="text-xs font-semibold text-red-600">
+                        {product.unavailableReason || "Unavailable"}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => removeItem(product.sku)}
+                        className="text-xs font-semibold text-red-700 underline hover:text-red-900"
+                      >
+                        Remove item
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-gray-500">
+                        ${product.price.toFixed(2)} × {product.quantity}
+                      </p>
+                      <p className="text-sm text-gray-500">
+                        Color: {product.color}
+                      </p>
+                    </>
+                  )}
                 </div>
               </div>
               <p className="text-sm text-gray-500">Size: {product.size}</p>
             </div>
           ))}
         </div>
-        <div className="flex justify-between item-center text-lg mb-4">
-          <p>subtotal</p>
-          <p>${cart.totalPrice.toFixed(2)}</p>
+        <div className="flex justify-between items-center text-lg mb-2">
+          <p>Subtotal</p>
+          <p>${subtotal.toFixed(2)}</p>
         </div>
-        <div className="flex justify-between item-center text-lg">
+        {discountAmount > 0 && (
+          <div className="flex justify-between items-center text-lg mb-2 text-emerald-700">
+            <p>Discount ({appliedCoupon?.code})</p>
+            <p>-${discountAmount.toFixed(2)}</p>
+          </div>
+        )}
+        <div className="flex justify-between items-center text-lg">
           <p>Shipping</p>
-          <p>Free</p>
+          <p>{shippingCost === 0 ? "Free" : `$${shippingCost.toFixed(2)}`}</p>
         </div>
-        <div className="flex justify-between item-center text-lg mt-4 border-t pt-4">
+        <div className="flex justify-between items-center text-lg mt-4 border-t pt-4 font-semibold">
           <p>Total</p>
-          <p>${cart.totalPrice.toFixed(2)}</p>
+          <p>${total.toFixed(2)}</p>
         </div>
       </div>
     </div>

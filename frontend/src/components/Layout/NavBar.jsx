@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   HiOutlineUser,
@@ -6,31 +6,41 @@ import {
   HiBars3BottomRight,
 } from "react-icons/hi2";
 import { IoMdClose } from "react-icons/io";
-
 import SearchBar from "../Common/SearchBar";
 import myLogo from "../../assets/images/logo.png";
+import { useCart } from "../../context/cartContext";
+import { useModalBehavior } from "../../hooks/useModalBehavior";
 import CartDrawer from "./CartDrawer";
-import AdminLayout from "../Admin/AdminLayout";
 
 export default function NavBar() {
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [navDrawerOpen, setNavDrawerOpen] = useState(false);
+  const { itemCount, toggleDrawer } = useCart();
 
-  const toggleNavDrawer = () => {
-    setNavDrawerOpen(!navDrawerOpen);
-  };
+  const toggleNavDrawer = useCallback(() => {
+    setNavDrawerOpen((prev) => !prev);
+  }, []);
 
-  const toggleCartDrawer = () => {
-    setDrawerOpen(!drawerOpen);
-  };
-  const navLinks=[{name:"Men", path:"/collections/all"},{name:"Women", path:"/collections/women"},{name:"Top Wear", path:"/collections/top-wear"},{name:"Bottom Wear", path:"/collections/bottom-wear"}]
+  const closeNavDrawer = useCallback(() => {
+    setNavDrawerOpen(false);
+  }, []);
+
+  const navDialogRef = useModalBehavior({
+    isOpen: navDrawerOpen,
+    onClose: closeNavDrawer,
+  });
+
+  const navLinks = [
+    { name: "Men", path: "/collections/men" },
+    { name: "Women", path: "/collections/women" },
+    { name: "Top Wear", path: "/collections/top-wear" },
+    { name: "Bottom Wear", path: "/collections/bottom-wear" },
+  ];
 
   return (
     <>
       {/* Navbar */}
-      <nav className="sticky top-0 z-50 border-b border-gray-100 bg-white/90 backdrop-blur-md shadow-sm">
+      <nav className="sticky top-0 z-40 border-b border-gray-100 bg-white/90 shadow-sm backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 lg:px-10">
-          
           {/* Logo */}
           <Link
             to="/"
@@ -38,7 +48,7 @@ export default function NavBar() {
           >
             <img
               src={myLogo}
-              alt="Logo"
+              alt="Rabbit Store Logo"
               className="h-12 w-auto object-contain md:h-14"
             />
           </Link>
@@ -49,7 +59,7 @@ export default function NavBar() {
               <Link
                 key={link.name}
                 to={link.path}
-                className="relative text-sm font-semibold uppercase tracking-wide text-gray-700 transition duration-300 hover:text-rabbit-red after:absolute after:left-0 after:-bottom-1 after:h-[2px] after:w-0 after:bg-rabbit-red after:transition-all after:duration-300 hover:after:w-full"
+                className="relative text-sm font-semibold uppercase tracking-wide text-gray-700 transition duration-300 hover:text-rabbit-red after:absolute after:-bottom-1 after:left-0 after:h-[2px] after:w-0 after:bg-rabbit-red after:transition-all after:duration-300 hover:after:w-full"
               >
                 {link.name}
               </Link>
@@ -58,16 +68,23 @@ export default function NavBar() {
 
           {/* Right Side */}
           <div className="flex items-center gap-4 md:gap-5">
-            
             {/* Search */}
             <div className="hidden md:block">
               <SearchBar />
             </div>
 
+            {/* Admin */}
+            <Link
+              to="/admin"
+              className="block rounded bg-black px-2 py-0.5 text-sm text-white"
+            >
+              Admin
+            </Link>
+
             {/* Profile */}
-            <Link to="/admin" className="block bg-black px-2 rounded text-sm text-white">Admin</Link>
             <Link
               to="/profile"
+              aria-label="Account profile"
               className="rounded-full p-2 text-gray-700 transition duration-300 hover:bg-gray-100 hover:text-rabbit-red"
             >
               <HiOutlineUser className="h-6 w-6" />
@@ -75,19 +92,25 @@ export default function NavBar() {
 
             {/* Cart */}
             <button
-              onClick={toggleCartDrawer}
+              type="button"
+              onClick={toggleDrawer}
+              aria-label={`Open shopping cart (${itemCount} ${itemCount === 1 ? "item" : "items"})`}
               className="relative rounded-full p-2 text-gray-700 transition duration-300 hover:bg-gray-100 hover:text-rabbit-red"
             >
               <HiOutlineShoppingBag className="h-6 w-6" />
 
-              <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rabbit-red px-1 text-[10px] font-bold text-white shadow">
-                3
-              </span>
+              {itemCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rabbit-red px-1 text-[10px] font-bold text-white shadow">
+                  {itemCount > 99 ? "99+" : itemCount}
+                </span>
+              )}
             </button>
 
             {/* Mobile Menu Button */}
             <button
+              type="button"
               onClick={toggleNavDrawer}
+              aria-label="Open navigation menu"
               className="rounded-full p-2 text-gray-700 transition duration-300 hover:bg-gray-100 hover:text-rabbit-red md:hidden"
             >
               <HiBars3BottomRight className="h-7 w-7" />
@@ -97,55 +120,55 @@ export default function NavBar() {
       </nav>
 
       {/* Cart Drawer */}
-      <CartDrawer
-        drawerOpen={drawerOpen}
-        toggleCartDrawer={toggleCartDrawer}
-      />
+      <CartDrawer />
 
       {/* Mobile Sidebar Overlay */}
       <div
-        onClick={toggleNavDrawer}
+        onClick={closeNavDrawer}
         className={`fixed inset-0 z-40 bg-black/40 backdrop-blur-sm transition-opacity duration-300 ${
-          navDrawerOpen
-            ? "visible opacity-100"
-            : "invisible opacity-0"
+          navDrawerOpen ? "visible opacity-100" : "invisible opacity-0"
         }`}
       />
 
       {/* Mobile Sidebar */}
       <div
-        className={`fixed top-0 left-0 z-50 h-full w-[80%] max-w-sm bg-white shadow-2xl transition-transform duration-300 ${
-          navDrawerOpen ? "translate-x-0" : "-translate-x-full"
+        ref={navDialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal={navDrawerOpen}
+        aria-hidden={!navDrawerOpen}
+        aria-label="Mobile navigation"
+        className={`fixed left-0 top-0 z-50 h-full w-[80%] max-w-sm bg-white shadow-2xl transition-all duration-300 focus:outline-none ${
+          navDrawerOpen ? "visible translate-x-0" : "invisible -translate-x-full"
         }`}
       >
-        {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-100 p-5">
           <img
             src={myLogo}
-            alt="Logo"
+            alt="Rabbit Store Logo"
             className="h-10 w-auto object-contain"
           />
 
           <button
-            onClick={toggleNavDrawer}
+            type="button"
+            onClick={closeNavDrawer}
+            aria-label="Close navigation menu"
             className="rounded-full p-2 transition hover:bg-gray-100"
           >
             <IoMdClose className="h-6 w-6 text-gray-700" />
           </button>
         </div>
 
-        {/* Search */}
         <div className="border-b border-gray-100 p-5 md:hidden">
           <SearchBar />
         </div>
 
-        {/* Links */}
         <div className="flex flex-col p-5">
           {navLinks.map((link) => (
             <Link
               key={link.name}
               to={link.path}
-              onClick={toggleNavDrawer}
+              onClick={closeNavDrawer}
               className="rounded-lg px-4 py-3 text-sm font-semibold uppercase tracking-wide text-gray-700 transition duration-300 hover:bg-gray-100 hover:text-rabbit-red"
             >
               {link.name}

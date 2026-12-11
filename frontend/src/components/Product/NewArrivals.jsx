@@ -1,140 +1,36 @@
-import React, { useRef, useState, useEffect } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
 import { Link } from "react-router-dom";
+import { useProducts } from "../../context/productContext";
+import {
+  getProductDisplayImages,
+  getProductPriceRange,
+} from "../../utils/productHelpers";
+
 export default function NewArrivals() {
   const scrollRef = useRef(null);
+  const { publishedProducts, isLoading } = useProducts();
 
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
-  const newArrivals = [
-    {
-      _id: "1",
-      name: "Stylish Jacket",
-      price: 120,
-      images: [
-        {
-          url: "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab",
-          altText: "Stylish Jacket",
-        },
-      ],
-    },
-    {
-      _id: "2",
-      name: "Classic Hoodie",
-      price: 85,
-      images: [
-        {
-          url: "https://images.unsplash.com/photo-1503341504253-dff4815485f1",
-          altText: "Classic Hoodie",
-        },
-      ],
-    },
-    {
-      _id: "3",
-      name: "Casual T-Shirt",
-      price: 40,
-      images: [
-        {
-          url: "https://images.unsplash.com/photo-1523381210434-271e8be1f52b",
-          altText: "Casual T-Shirt",
-        },
-      ],
-    },
-    {
-      _id: "4",
-      name: "Denim Jeans",
-      price: 95,
-      images: [
-        {
-          url: "https://images.unsplash.com/photo-1541099649105-f69ad21f3246",
-          altText: "Denim Jeans",
-        },
-      ],
-    },
-    {
-      _id: "5",
-      name: "Summer Shorts",
-      price: 55,
-      images: [
-        {
-          url: "https://images.unsplash.com/photo-1512436991641-6745cdb1723f",
-          altText: "Summer Shorts",
-        },
-      ],
-    },
-    {
-      _id: "6",
-      name: "Leather Boots",
-      price: 160,
-      images: [
-        {
-          url: "https://images.unsplash.com/photo-1542291026-7eec264c27ff",
-          altText: "Leather Boots",
-        },
-      ],
-    },
-    {
-      _id: "7",
-      name: "Elegant Coat",
-      price: 210,
-      images: [
-        {
-          url: "https://images.unsplash.com/photo-1529139574466-a303027c1d8b",
-          altText: "Elegant Coat",
-        },
-      ],
-    },
-    {
-      _id: "8",
-      name: "Sport Sneakers",
-      price: 130,
-      images: [
-        {
-          url: "https://images.unsplash.com/photo-1542291026-7eec264c27ff",
-          altText: "Sport Sneakers",
-        },
-      ],
-    },
-    {
-      _id: "9",
-      name: "Minimal Watch",
-      price: 180,
-      images: [
-        {
-          url: "https://images.unsplash.com/photo-1523275335684-37898b6baf30",
-          altText: "Minimal Watch",
-        },
-      ],
-    },
-    {
-      _id: "10",
-      name: "Travel Backpack",
-      price: 145,
-      images: [
-        {
-          url: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee",
-          altText: "Travel Backpack",
-        },
-      ],
-    },
-  ];
 
-  // Scroll Buttons
-  const updateButtons = () => {
+  const newArrivals = useMemo(() => {
+    const flagged = publishedProducts.filter((product) => product.isNewArrival);
+    return flagged.length > 0 ? flagged : publishedProducts.slice(0, 8);
+  }, [publishedProducts]);
+
+  const updateButtons = useCallback(() => {
     const container = scrollRef.current;
-
     if (!container) return;
 
     setCanScrollLeft(container.scrollLeft > 0);
-
     setCanScrollRight(
       container.scrollLeft < container.scrollWidth - container.clientWidth - 5,
     );
-  };
+  }, []);
 
   const scroll = (direction) => {
     const container = scrollRef.current;
-
     if (!container) return;
 
     container.scrollBy({
@@ -145,17 +41,17 @@ export default function NewArrivals() {
 
   useEffect(() => {
     const container = scrollRef.current;
-
     if (!container) return;
 
     updateButtons();
-
     container.addEventListener("scroll", updateButtons);
+    window.addEventListener("resize", updateButtons);
 
     return () => {
       container.removeEventListener("scroll", updateButtons);
+      window.removeEventListener("resize", updateButtons);
     };
-  }, []);
+  }, [updateButtons, newArrivals.length]);
 
   return (
     <section className="bg-white py-20">
@@ -180,6 +76,8 @@ export default function NewArrivals() {
           {/* Buttons */}
           <div className="hidden gap-3 md:flex">
             <button
+              type="button"
+              aria-label="Scroll new arrivals left"
               onClick={() => scroll("left")}
               disabled={!canScrollLeft}
               className={`rounded-full border p-3 transition ${
@@ -192,6 +90,8 @@ export default function NewArrivals() {
             </button>
 
             <button
+              type="button"
+              aria-label="Scroll new arrivals right"
               onClick={() => scroll("right")}
               disabled={!canScrollRight}
               className={`rounded-full border p-3 transition ${
@@ -210,29 +110,39 @@ export default function NewArrivals() {
           ref={scrollRef}
           className="flex snap-x snap-mandatory gap-6 overflow-x-auto scroll-smooth scrollbar-hide"
         >
-          {newArrivals.map((product) => (
-            <div
-              key={product._id}
-              className="group h-auto relative min-w-100 snap-start overflow-hidden rounded-3xl bg-gray-50"
-            >
-              {/* Image */}
-              <div>
-                <img
-                  src={product.images[0].url}
-                  alt={product.images[0].altText}
-                  className="h-95 w-full object-cover transition duration-500 group-hover:scale-105"
+          {isLoading
+            ? Array.from({ length: 4 }).map((_, idx) => (
+                <div
+                  key={`arrival-skeleton-${idx}`}
+                  className="h-95 min-w-80 animate-pulse snap-start rounded-3xl bg-gray-200 sm:min-w-100"
                 />
-              </div>
+              ))
+            : newArrivals.map((product) => {
+                const coverImage = getProductDisplayImages(product)[0];
+                const { price } = getProductPriceRange(product);
 
-              {/* Overlay */}
-              <div className="absolute bottom-0 left-0 right-0 bg-opacity-50 backdrop-blur-md text-white p-4 rounded-b-lg">
-                <Link to={`/products/${product._id}`} className="block">
-                  <h4 className="font-medium">{product.name}</h4>
-                  <p className="mt-1">${product.price.toFixed(2)}</p>
-                </Link>
-              </div>
-            </div>
-          ))}
+                return (
+                  <div
+                    key={product._id}
+                    className="group relative h-auto min-w-80 snap-start overflow-hidden rounded-3xl bg-gray-50 sm:min-w-100"
+                  >
+                    <div>
+                      <img
+                        src={coverImage.url}
+                        alt={coverImage.altText || product.name}
+                        className="h-95 w-full object-cover transition duration-500 group-hover:scale-105"
+                      />
+                    </div>
+
+                    <div className="absolute bottom-0 left-0 right-0 rounded-b-lg bg-black/50 p-4 text-white backdrop-blur-md">
+                      <Link to={`/product/${product._id}`} className="block">
+                        <h4 className="font-medium">{product.name}</h4>
+                        <p className="mt-1">${price.toFixed(2)}</p>
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
         </div>
       </div>
     </section>
