@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { useCart } from "../context/cartContext";
 import { useWishlist } from "../context/wishlistContext";
+import { useDocumentMeta } from "../hooks/useDocumentMeta";
 import {
   findVariant,
   getDefaultVariant,
@@ -77,6 +78,8 @@ function WishlistCard({ entry, onRemove, onMoveToCart }) {
         <div className="relative mb-4 overflow-hidden rounded-xl bg-gray-100">
           <Link to={`/product/${product._id}`} className="block">
             <img
+              loading="lazy"
+              decoding="async"
               src={images[0]?.url}
               alt={images[0]?.altText || product.name}
               className="h-60 w-full object-cover transition duration-300 hover:scale-105"
@@ -183,6 +186,13 @@ function WishlistCard({ entry, onRemove, onMoveToCart }) {
 }
 
 export default function Wishlist() {
+  useDocumentMeta({
+    title: "Wishlist",
+    description:
+      "Items you have saved at Rabbit Store.",
+    noIndex: true,
+  });
+
   const { items, wishlistCount, isLoading, removeFromWishlist, clearWishlist } =
     useWishlist();
   const { addItem, openDrawer } = useCart();

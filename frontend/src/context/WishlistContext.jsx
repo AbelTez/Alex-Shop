@@ -4,6 +4,7 @@ import {
   hydrateWishlistEntries,
   toggleWishlistEntry,
 } from "../utils/wishlistHelpers";
+import { analytics } from "../utils/analytics";
 import { useProducts } from "./productContext";
 import { WishlistContext } from "./wishlistContext";
 
@@ -76,6 +77,9 @@ export function WishlistProvider({ children }) {
       const preview = toggleWishlistEntry(entries, productId, prefs);
 
       setEntries((prev) => toggleWishlistEntry(prev, productId, prefs).entries);
+      if (preview.added && typeof product === "object") {
+        analytics.addToWishlist(product);
+      }
       announce(
         preview.added
           ? `Added ${productName} to your wishlist.`

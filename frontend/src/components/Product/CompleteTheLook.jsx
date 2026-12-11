@@ -43,6 +43,8 @@ export default function CompleteTheLook({ items = [], basePrice = 0 }) {
               className="group flex items-center gap-4 rounded-2xl border border-gray-100 bg-white p-3 transition hover:border-gray-300 hover:shadow-md"
             >
               <img
+                loading="lazy"
+                decoding="async"
                 src={cover.url}
                 alt={cover.altText || item.name}
                 className="h-20 w-18 shrink-0 rounded-xl object-cover transition duration-300 group-hover:scale-105"

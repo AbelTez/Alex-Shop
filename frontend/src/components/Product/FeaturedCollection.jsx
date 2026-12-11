@@ -1,6 +1,5 @@
-import React from "react";
 import { Link } from "react-router-dom";
-import feature from "../../assets/images/collections.png";
+import feature from "../../assets/images/collections.webp";
 
 export default function FeaturedCollection() {
   return (
@@ -31,6 +30,8 @@ export default function FeaturedCollection() {
         {/* right content */}
         <div className="lg:w-1/2">
           <img
+            loading="lazy"
+            decoding="async"
             src={feature}
             alt="featured collection"
             className="w-full h-full object-cover lg:rounded-tr-3xl lg:rounded-br-3xl "

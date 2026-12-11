@@ -1,46 +1,1091 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FaApplePay, FaLock, FaPaypal } from "react-icons/fa6";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { useAuth } from "../../context/authContext";
 import { useCart } from "../../context/cartContext";
+import { useOrders } from "../../context/orderContext";
+import {
+  ADDRESS_SUGGESTIONS,
+  calculateCheckoutShipping,
+  calculateCheckoutSummary,
+  validateCardDetails,
+  validateCheckoutContactAndShipping,
+} from "../../utils/checkoutHelpers";
+import { analytics } from "../../utils/analytics";
+import CheckoutSummary from "./CheckoutSummary";
 import PaypalButton from "./PaypalButton";
 
-export default function Checkout() {
+const EMPTY_SHIPPING = {
+  firstName: "",
+  lastName: "",
+  address: "",
+  city: "",
+  postalCode: "",
+  country: "United States",
+  phone: "",
+};
+
+function formatCardNumber(value) {
+  return value
+    .replace(/\D/g, "")
+    .slice(0, 16)
+    .replace(/(.{4})/g, "$1 ")
+    .trim();
+}
+
+function CheckoutForm({ user, isAuthenticated, saveAddress }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const {
     items,
     itemCount,
     hasUnavailableItems,
-    subtotal,
-    discountAmount,
-    shippingCost,
-    total,
     appliedCoupon,
-    removeItem,
+    isFreeShipping,
     clearCart,
   } = useCart();
-  const [checkoutId, setCheckoutId] = useState(null);
+  const { placeOrder } = useOrders();
+  const hasTrackedBeginCheckout = useRef(false);
 
-  const [shippingAddress, setShippingAddress] = useState({
-    firstName: "",
-    lastName: "",
-    address: "",
-    city: "",
-    postalCode: "",
-    country: "",
-    phone: "",
+  const savedAddresses = user?.addresses || [];
+  const defaultAddress =
+    savedAddresses.find((a) => a.isDefault) || savedAddresses[0] || null;
+
+  const [email, setEmail] = useState(user?.email || "");
+  const [selectedAddressId, setSelectedAddressId] = useState(
+    defaultAddress?._id || "new",
+  );
+  const [shippingAddress, setShippingAddress] = useState(() =>
+    defaultAddress
+      ? {
+          firstName: defaultAddress.firstName || "",
+          lastName: defaultAddress.lastName || "",
+          address: defaultAddress.address || "",
+          city: defaultAddress.city || "",
+          postalCode: defaultAddress.postalCode || "",
+          country: defaultAddress.country || "United States",
+          phone: defaultAddress.phone || "",
+        }
+      : { ...EMPTY_SHIPPING },
+  );
+  const [saveNewAddress, setSaveNewAddress] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+
+  const [shippingMethodId, setShippingMethodId] = useState("standard");
+  const [sameAsShipping, setSameAsShipping] = useState(true);
+  const [billingAddress, setBillingAddress] = useState({ ...EMPTY_SHIPPING });
+
+  const [paymentMethod, setPaymentMethod] = useState("card");
+  const [cardDetails, setCardDetails] = useState({
+    cardholderName: user?.name || "",
+    cardNumber: "",
+    expiry: "",
+    cvc: "",
   });
+  const [isPaypalReady, setIsPaypalReady] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Fixed typo: hundle -> handle
-  const handleCreateCheckout = (e) => {
-    e.preventDefault();
+  const summary = useMemo(
+    () =>
+      calculateCheckoutSummary({
+        items,
+        appliedCoupon: appliedCoupon && itemCount > 0 ? appliedCoupon : null,
+        shippingMethodId,
+        country: shippingAddress.country,
+      }),
+    [items, appliedCoupon, itemCount, shippingMethodId, shippingAddress.country],
+  );
+
+  // Fire begin_checkout once per visit, after the cart has actually loaded.
+  useEffect(() => {
+    if (hasTrackedBeginCheckout.current || itemCount === 0) return;
+    hasTrackedBeginCheckout.current = true;
+    analytics.beginCheckout(items, summary.total);
+  }, [itemCount, items, summary.total]);
+
+  const standardQuote = useMemo(
+    () =>
+      calculateCheckoutShipping({
+        shippingMethodId: "standard",
+        country: shippingAddress.country,
+        isFreeStandardShipping: isFreeShipping,
+      }),
+    [shippingAddress.country, isFreeShipping],
+  );
+
+  const expressQuote = useMemo(
+    () =>
+      calculateCheckoutShipping({
+        shippingMethodId: "express",
+        country: shippingAddress.country,
+        isFreeStandardShipping: isFreeShipping,
+      }),
+    [shippingAddress.country, isFreeShipping],
+  );
+
+  const addressSuggestions = useMemo(() => {
+    const q = shippingAddress.address.trim().toLowerCase();
+    if (!q || q.length < 2) return [];
+    return ADDRESS_SUGGESTIONS.filter((item) =>
+      `${item.address} ${item.city} ${item.country}`.toLowerCase().includes(q),
+    ).slice(0, 4);
+  }, [shippingAddress.address]);
+
+  const handleSelectSavedAddress = (addr) => {
+    setSelectedAddressId(addr._id);
+    setShippingAddress({
+      firstName: addr.firstName || "",
+      lastName: addr.lastName || "",
+      address: addr.address || "",
+      city: addr.city || "",
+      postalCode: addr.postalCode || "",
+      country: addr.country || "United States",
+      phone: addr.phone || "",
+    });
+    setFieldErrors({});
+  };
+
+  const handleUseNewAddress = () => {
+    setSelectedAddressId("new");
+    setShippingAddress({ ...EMPTY_SHIPPING });
+    setFieldErrors({});
+  };
+
+  const handleFillDemoGuestAddress = () => {
+    if (!email.trim()) setEmail("shopper@example.com");
+    setShippingAddress({
+      firstName: "Alex",
+      lastName: "Taylor",
+      address: "123 Main St",
+      city: "New York",
+      postalCode: "10001",
+      country: "United States",
+      phone: "+1-555-0199",
+    });
+    setFieldErrors({});
+    toast.info("Demo shipping details filled.");
+  };
+
+  const submitFinalOrder = async ({
+    resolvedPaymentMethod,
+    isPaid,
+    paymentDetails = null,
+  }) => {
+    if (hasUnavailableItems || itemCount === 0) {
+      toast.error("Please remove unavailable items before checking out.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const billableItems = items.filter(
+        (item) => !item.isUnavailable && item.maxStock > 0,
+      );
+
+      if (
+        isAuthenticated &&
+        saveNewAddress &&
+        selectedAddressId === "new"
+      ) {
+        await saveAddress({
+          label: "Checkout",
+          ...shippingAddress,
+        });
+      }
+
+      const orderPayload = {
+        userId: user?._id || null,
+        customerEmail: email.trim().toLowerCase(),
+        isGuest: !isAuthenticated,
+        paymentMethod: resolvedPaymentMethod,
+        paymentDetails,
+        isPaid,
+        paidAt: isPaid ? new Date().toISOString() : null,
+        shippingMethod: summary.shippingMethod,
+        shippingAddress: { ...shippingAddress },
+        billingAddress: sameAsShipping
+          ? { ...shippingAddress }
+          : { ...billingAddress },
+        appliedCouponCode: summary.couponEligible ? appliedCoupon?.code : null,
+        orderItems: billableItems.map((item) => ({
+          productId: item.productId,
+          sku: item.sku,
+          name: item.name,
+          size: item.size,
+          color: item.color,
+          quantity: item.quantity,
+          price: item.price,
+          image: item.image,
+        })),
+        subtotal: summary.subtotal,
+        discount: summary.discountAmount,
+        shippingCost: summary.shippingCost,
+        tax: summary.tax,
+        totalPrice: summary.total,
+      };
+
+      const createdOrder = await placeOrder(orderPayload);
+      analytics.purchase({ ...createdOrder, appliedCoupon });
+      clearCart();
+      toast.success(`Order #${createdOrder._id} placed!`);
+      navigate(`/order-confirmation/${createdOrder._id}`, {
+        state: { order: createdOrder },
+      });
+    } catch (err) {
+      toast.error(err?.message || "Unable to complete order. Please check stock.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const validateBaseCheckout = () => {
+    const contactValidation = validateCheckoutContactAndShipping({
+      email,
+      shippingAddress,
+    });
+    const nextErrors = { ...contactValidation.errors };
+
+    if (!sameAsShipping) {
+      if (!billingAddress.address.trim()) {
+        nextErrors.billingAddress = "Billing street address is required.";
+      }
+      if (!billingAddress.city.trim()) {
+        nextErrors.billingCity = "Billing city is required.";
+      }
+      if (!billingAddress.country.trim()) {
+        nextErrors.billingCountry = "Billing country is required.";
+      }
+    }
+
+    setFieldErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+
+  const handleExpressCheckout = (providerName) => {
     if (hasUnavailableItems || itemCount === 0) return;
-    setCheckoutId("1234567890");
+    if (!validateBaseCheckout()) {
+      toast.error(
+        "Complete your email & shipping address (or click Fill Demo Details) for Express Pay.",
+      );
+      return;
+    }
+    void submitFinalOrder({
+      resolvedPaymentMethod: providerName,
+      isPaid: true,
+      paymentDetails: { provider: providerName, express: true },
+    });
+  };
+
+  const handlePlaceOrderSubmit = (event) => {
+    event.preventDefault();
+    if (hasUnavailableItems || itemCount === 0) return;
+    if (!validateBaseCheckout()) {
+      toast.error("Please check the highlighted contact and shipping fields.");
+      return;
+    }
+
+    if (paymentMethod === "paypal") {
+      setIsPaypalReady(true);
+      return;
+    }
+
+    if (paymentMethod === "card") {
+      const cardValidation = validateCardDetails(cardDetails);
+      if (!cardValidation.isValid) {
+        setFieldErrors((prev) => ({ ...prev, ...cardValidation.errors }));
+        toast.error("Please check your card payment details.");
+        return;
+      }
+      const last4 = cardDetails.cardNumber.replace(/\D/g, "").slice(-4);
+      void submitFinalOrder({
+        resolvedPaymentMethod: `Card •••• ${last4}`,
+        isPaid: true,
+        paymentDetails: { last4 },
+      });
+      return;
+    }
+
+    // Cash on Delivery
+    void submitFinalOrder({
+      resolvedPaymentMethod: "Cash on Delivery",
+      isPaid: false,
+    });
   };
 
   const handlePaypalSuccess = (detail) => {
-    console.log("Payment successful!", detail);
-    clearCart();
-    navigate("/order-confirmation");
+    void submitFinalOrder({
+      resolvedPaymentMethod: "PayPal",
+      isPaid: true,
+      paymentDetails: { paypalOrderId: detail?.id || "PAYPAL" },
+    });
   };
+
+  return (
+    <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:px-8">
+      {/* Left Form Column */}
+      <div className="space-y-6 lg:col-span-7">
+        {/* Express Pay Bar */}
+        <section className="rounded-2xl border border-gray-200 bg-white p-5">
+          <p className="mb-3 text-center text-xs font-semibold uppercase tracking-widest text-gray-500">
+            Express Checkout
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <button
+              type="button"
+              disabled={isSubmitting || hasUnavailableItems}
+              onClick={() => handleExpressCheckout("Shop Pay Express")}
+              className="flex items-center justify-center rounded-xl bg-[#5A31F4] px-4 py-3 text-sm font-bold text-white transition hover:opacity-90 disabled:opacity-50"
+            >
+              Shop Pay
+            </button>
+            <button
+              type="button"
+              disabled={isSubmitting || hasUnavailableItems}
+              onClick={() => handleExpressCheckout("Apple Pay Express")}
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-black px-4 py-3 text-sm font-bold text-white transition hover:bg-gray-800 disabled:opacity-50"
+            >
+              <FaApplePay className="h-6 w-6" />
+              <span>Pay</span>
+            </button>
+            <button
+              type="button"
+              disabled={isSubmitting || hasUnavailableItems}
+              onClick={() => {
+                setPaymentMethod("paypal");
+                if (validateBaseCheckout()) {
+                  setIsPaypalReady(true);
+                } else {
+                  toast.info(
+                    "Enter your email & shipping address below, then click Pay with PayPal.",
+                  );
+                }
+              }}
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-[#FFC439] px-4 py-3 text-sm font-bold text-[#003087] transition hover:brightness-95 disabled:opacity-50"
+            >
+              <FaPaypal className="h-4 w-4" />
+              <span>PayPal</span>
+            </button>
+          </div>
+        </section>
+
+        <form onSubmit={handlePlaceOrderSubmit} className="space-y-6">
+          {/* Contact Information (Guest or Auth) */}
+          <section className="rounded-2xl border border-gray-200 bg-white p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold text-gray-900">
+                Contact Information
+              </h2>
+              {isAuthenticated ? (
+                <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                  Signed in as {user?.name}
+                </span>
+              ) : (
+                <Link
+                  to="/login"
+                  state={{ from: location }}
+                  className="text-xs font-semibold text-blue-600 hover:underline"
+                >
+                  Have an account? Sign in
+                </Link>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="checkout-email"
+                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-600"
+              >
+                Email for order confirmation
+              </label>
+              <input
+                id="checkout-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (fieldErrors.email) {
+                    setFieldErrors((prev) => ({ ...prev, email: "" }));
+                  }
+                }}
+                placeholder="you@example.com"
+                className="w-full rounded-xl border border-gray-300 px-4 py-2.5 text-sm focus:border-black focus:outline-none"
+              />
+              {fieldErrors.email && (
+                <p className="mt-1 text-xs font-medium text-red-600">
+                  {fieldErrors.email}
+                </p>
+              )}
+              {!isAuthenticated && (
+                <p className="mt-2 text-xs text-gray-500">
+                  Checking out as guest — no account required.
+                </p>
+              )}
+            </div>
+          </section>
+
+          {/* Shipping Address */}
+          <section className="rounded-2xl border border-gray-200 bg-white p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold text-gray-900">
+                Shipping Address
+              </h2>
+              {!isAuthenticated && (
+                <button
+                  type="button"
+                  onClick={handleFillDemoGuestAddress}
+                  className="text-xs font-semibold text-gray-600 underline hover:text-black"
+                >
+                  Fill Demo Details
+                </button>
+              )}
+            </div>
+
+            {/* Saved Address Selector */}
+            {isAuthenticated && savedAddresses.length > 0 && (
+              <div className="mb-5">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                  Saved Addresses
+                </p>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {savedAddresses.map((addr) => (
+                    <button
+                      type="button"
+                      key={addr._id}
+                      onClick={() => handleSelectSavedAddress(addr)}
+                      className={`rounded-xl border p-3 text-left text-xs transition ${
+                        selectedAddressId === addr._id
+                          ? "border-black bg-gray-50 ring-1 ring-black"
+                          : "border-gray-200 hover:border-gray-400"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between font-bold text-gray-900">
+                        <span>{addr.label || "Saved"}</span>
+                        {addr.isDefault && (
+                          <span className="rounded bg-black px-1.5 py-0.5 text-[10px] text-white">
+                            Default
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 truncate text-gray-600">
+                        {addr.address}, {addr.city}
+                      </p>
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={handleUseNewAddress}
+                    className={`rounded-xl border border-dashed p-3 text-left text-xs font-semibold transition ${
+                      selectedAddressId === "new"
+                        ? "border-black bg-gray-50 text-black"
+                        : "border-gray-300 text-gray-600 hover:border-black"
+                    }`}
+                  >
+                    + Use a new shipping address
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="firstName"
+                  className="mb-1 block text-xs font-semibold text-gray-700"
+                >
+                  First Name
+                </label>
+                <input
+                  id="firstName"
+                  type="text"
+                  required
+                  value={shippingAddress.firstName}
+                  onChange={(e) =>
+                    setShippingAddress({
+                      ...shippingAddress,
+                      firstName: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                />
+                {fieldErrors.firstName && (
+                  <p className="mt-1 text-xs text-red-600">
+                    {fieldErrors.firstName}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="lastName"
+                  className="mb-1 block text-xs font-semibold text-gray-700"
+                >
+                  Last Name
+                </label>
+                <input
+                  id="lastName"
+                  type="text"
+                  required
+                  value={shippingAddress.lastName}
+                  onChange={(e) =>
+                    setShippingAddress({
+                      ...shippingAddress,
+                      lastName: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                />
+                {fieldErrors.lastName && (
+                  <p className="mt-1 text-xs text-red-600">
+                    {fieldErrors.lastName}
+                  </p>
+                )}
+              </div>
+
+              {/* Street Address with Autocomplete */}
+              <div className="relative md:col-span-2">
+                <label
+                  htmlFor="address"
+                  className="mb-1 block text-xs font-semibold text-gray-700"
+                >
+                  Street Address
+                </label>
+                <input
+                  id="address"
+                  type="text"
+                  required
+                  autoComplete="street-address"
+                  value={shippingAddress.address}
+                  onFocus={() => setShowSuggestions(true)}
+                  onBlur={() => {
+                    window.setTimeout(() => setShowSuggestions(false), 150);
+                  }}
+                  onChange={(e) => {
+                    setShippingAddress({
+                      ...shippingAddress,
+                      address: e.target.value,
+                    });
+                    setShowSuggestions(true);
+                  }}
+                  placeholder="Start typing address (e.g. 123 Main St, 456 Bole Road)"
+                  className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                />
+                {fieldErrors.address && (
+                  <p className="mt-1 text-xs text-red-600">
+                    {fieldErrors.address}
+                  </p>
+                )}
+
+                {showSuggestions && addressSuggestions.length > 0 && (
+                  <ul className="absolute left-0 right-0 z-20 mt-1 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg">
+                    {addressSuggestions.map((sug) => (
+                      <li key={`${sug.address}-${sug.postalCode}`}>
+                        <button
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setShippingAddress((prev) => ({
+                              ...prev,
+                              address: sug.address,
+                              city: sug.city,
+                              postalCode: sug.postalCode,
+                              country: sug.country,
+                            }));
+                            setShowSuggestions(false);
+                          }}
+                          className="w-full px-4 py-2.5 text-left text-xs hover:bg-gray-50"
+                        >
+                          <span className="font-semibold text-gray-900">
+                            {sug.address}
+                          </span>{" "}
+                          <span className="text-gray-500">
+                            — {sug.city}, {sug.country} {sug.postalCode}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="city"
+                  className="mb-1 block text-xs font-semibold text-gray-700"
+                >
+                  City
+                </label>
+                <input
+                  id="city"
+                  type="text"
+                  required
+                  value={shippingAddress.city}
+                  onChange={(e) =>
+                    setShippingAddress({
+                      ...shippingAddress,
+                      city: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                />
+                {fieldErrors.city && (
+                  <p className="mt-1 text-xs text-red-600">
+                    {fieldErrors.city}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="postalCode"
+                  className="mb-1 block text-xs font-semibold text-gray-700"
+                >
+                  Postal Code
+                </label>
+                <input
+                  id="postalCode"
+                  type="text"
+                  required
+                  value={shippingAddress.postalCode}
+                  onChange={(e) =>
+                    setShippingAddress({
+                      ...shippingAddress,
+                      postalCode: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                />
+                {fieldErrors.postalCode && (
+                  <p className="mt-1 text-xs text-red-600">
+                    {fieldErrors.postalCode}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="country"
+                  className="mb-1 block text-xs font-semibold text-gray-700"
+                >
+                  Country
+                </label>
+                <input
+                  id="country"
+                  type="text"
+                  required
+                  value={shippingAddress.country}
+                  onChange={(e) =>
+                    setShippingAddress({
+                      ...shippingAddress,
+                      country: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                />
+                {fieldErrors.country && (
+                  <p className="mt-1 text-xs text-red-600">
+                    {fieldErrors.country}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="phone"
+                  className="mb-1 block text-xs font-semibold text-gray-700"
+                >
+                  Phone (Optional)
+                </label>
+                <input
+                  id="phone"
+                  type="text"
+                  value={shippingAddress.phone}
+                  onChange={(e) =>
+                    setShippingAddress({
+                      ...shippingAddress,
+                      phone: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {isAuthenticated && selectedAddressId === "new" && (
+              <label className="mt-4 flex items-center gap-2 text-xs font-medium text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={saveNewAddress}
+                  onChange={(e) => setSaveNewAddress(e.target.checked)}
+                  className="h-4 w-4 rounded border-gray-300 text-black focus:ring-black"
+                />
+                Save this shipping address to my profile
+              </label>
+            )}
+          </section>
+
+          {/* Shipping Method */}
+          <section className="rounded-2xl border border-gray-200 bg-white p-6">
+            <h2 className="mb-4 text-lg font-bold text-gray-900">
+              Shipping Method
+            </h2>
+            <div className="space-y-3">
+              {[standardQuote, expressQuote].map((method) => {
+                const isSelected = shippingMethodId === method.id;
+                return (
+                  <label
+                    key={method.id}
+                    className={`flex cursor-pointer items-center justify-between rounded-xl border p-4 transition ${
+                      isSelected
+                        ? "border-black bg-gray-50 ring-1 ring-black"
+                        : "border-gray-200 hover:border-gray-400"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="radio"
+                        name="shippingMethod"
+                        checked={isSelected}
+                        onChange={() => setShippingMethodId(method.id)}
+                        className="h-4 w-4 accent-black"
+                      />
+                      <div>
+                        <p className="text-sm font-semibold text-gray-900">
+                          {method.name}
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          Estimated arrival: {method.etaLabel}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-sm font-bold text-gray-900">
+                      {method.cost === 0 ? "Free" : `$${method.cost.toFixed(2)}`}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Billing Address */}
+          <section className="rounded-2xl border border-gray-200 bg-white p-6">
+            <h2 className="mb-3 text-lg font-bold text-gray-900">
+              Billing Address
+            </h2>
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={sameAsShipping}
+                onChange={(e) => setSameAsShipping(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300 text-black focus:ring-black"
+              />
+              Same as shipping address
+            </label>
+
+            {!sameAsShipping && (
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-gray-700">
+                    Billing First Name
+                  </label>
+                  <input
+                    type="text"
+                    value={billingAddress.firstName}
+                    onChange={(e) =>
+                      setBillingAddress({
+                        ...billingAddress,
+                        firstName: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-gray-700">
+                    Billing Last Name
+                  </label>
+                  <input
+                    type="text"
+                    value={billingAddress.lastName}
+                    onChange={(e) =>
+                      setBillingAddress({
+                        ...billingAddress,
+                        lastName: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-gray-700">
+                    Billing Street Address
+                  </label>
+                  <input
+                    type="text"
+                    value={billingAddress.address}
+                    onChange={(e) =>
+                      setBillingAddress({
+                        ...billingAddress,
+                        address: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                  />
+                  {fieldErrors.billingAddress && (
+                    <p className="mt-1 text-xs text-red-600">
+                      {fieldErrors.billingAddress}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-gray-700">
+                    Billing City
+                  </label>
+                  <input
+                    type="text"
+                    value={billingAddress.city}
+                    onChange={(e) =>
+                      setBillingAddress({
+                        ...billingAddress,
+                        city: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                  />
+                  {fieldErrors.billingCity && (
+                    <p className="mt-1 text-xs text-red-600">
+                      {fieldErrors.billingCity}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-gray-700">
+                    Billing Country
+                  </label>
+                  <input
+                    type="text"
+                    value={billingAddress.country}
+                    onChange={(e) =>
+                      setBillingAddress({
+                        ...billingAddress,
+                        country: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                  />
+                  {fieldErrors.billingCountry && (
+                    <p className="mt-1 text-xs text-red-600">
+                      {fieldErrors.billingCountry}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Payment Method */}
+          <section className="rounded-2xl border border-gray-200 bg-white p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-gray-900">Payment</h2>
+              <span className="inline-flex items-center gap-1 text-xs text-gray-500">
+                <FaLock className="h-3 w-3" />
+                Encrypted checkout
+              </span>
+            </div>
+
+            <div className="mb-5 grid grid-cols-3 gap-2">
+              {[
+                { id: "card", label: "Credit Card" },
+                { id: "paypal", label: "PayPal" },
+                { id: "cod", label: "Cash on Delivery" },
+              ].map((opt) => (
+                <button
+                  type="button"
+                  key={opt.id}
+                  onClick={() => {
+                    setPaymentMethod(opt.id);
+                    setIsPaypalReady(false);
+                  }}
+                  className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
+                    paymentMethod === opt.id
+                      ? "border-black bg-black text-white"
+                      : "border-gray-200 text-gray-700 hover:border-black"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {paymentMethod === "card" && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-gray-700">
+                    Cardholder Name
+                  </label>
+                  <input
+                    type="text"
+                    value={cardDetails.cardholderName}
+                    onChange={(e) =>
+                      setCardDetails({
+                        ...cardDetails,
+                        cardholderName: e.target.value,
+                      })
+                    }
+                    placeholder="Alex Taylor"
+                    className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                  />
+                  {fieldErrors.cardholderName && (
+                    <p className="mt-1 text-xs text-red-600">
+                      {fieldErrors.cardholderName}
+                    </p>
+                  )}
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-gray-700">
+                    Card Number (Simulated Local Payment)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={cardDetails.cardNumber}
+                    onChange={(e) =>
+                      setCardDetails({
+                        ...cardDetails,
+                        cardNumber: formatCardNumber(e.target.value),
+                      })
+                    }
+                    placeholder="4242 4242 4242 4242"
+                    className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                  />
+                  {fieldErrors.cardNumber && (
+                    <p className="mt-1 text-xs text-red-600">
+                      {fieldErrors.cardNumber}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-gray-700">
+                    Expiration (MM/YY)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={5}
+                    value={cardDetails.expiry}
+                    onChange={(e) =>
+                      setCardDetails({
+                        ...cardDetails,
+                        expiry: e.target.value,
+                      })
+                    }
+                    placeholder="12/28"
+                    className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                  />
+                  {fieldErrors.expiry && (
+                    <p className="mt-1 text-xs text-red-600">
+                      {fieldErrors.expiry}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-gray-700">
+                    CVC
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={cardDetails.cvc}
+                    onChange={(e) =>
+                      setCardDetails({
+                        ...cardDetails,
+                        cvc: e.target.value.replace(/\D/g, ""),
+                      })
+                    }
+                    placeholder="123"
+                    className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                  />
+                  {fieldErrors.cvc && (
+                    <p className="mt-1 text-xs text-red-600">
+                      {fieldErrors.cvc}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {paymentMethod === "paypal" && isPaypalReady && (
+              <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-center">
+                <p className="mb-3 text-xs font-medium text-gray-600">
+                  Complete payment with PayPal
+                </p>
+                <PaypalButton
+                  key={`${summary.total}-${shippingMethodId}`}
+                  amount={summary.total}
+                  onSuccess={handlePaypalSuccess}
+                  onError={() =>
+                    toast.error("PayPal payment failed. Please try again.")
+                  }
+                />
+              </div>
+            )}
+
+            {paymentMethod === "cod" && (
+              <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-xs text-gray-600">
+                Pay with cash or mobile transfer upon delivery. Your order will
+                be placed immediately with payment status{" "}
+                <span className="font-semibold text-gray-900">
+                  Pending Payment
+                </span>
+                .
+              </div>
+            )}
+
+            {/* Submit Button */}
+            <div className="mt-6">
+              {hasUnavailableItems ? (
+                <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs font-medium text-red-800">
+                  Remove sold-out or unavailable items in your Order Summary
+                  before placing your order.
+                </div>
+              ) : paymentMethod === "paypal" && isPaypalReady ? null : (
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full rounded-xl bg-black py-3.5 text-sm font-semibold uppercase tracking-wide text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isSubmitting
+                    ? "Placing Order..."
+                    : paymentMethod === "paypal"
+                      ? `Continue to PayPal ($${summary.total.toFixed(2)})`
+                      : `Place Order ($${summary.total.toFixed(2)})`}
+                </button>
+              )}
+            </div>
+          </section>
+        </form>
+      </div>
+
+      {/* Right Summary Column */}
+      <div className="lg:col-span-5">
+        <CheckoutSummary
+          summary={summary}
+          country={shippingAddress.country}
+        />
+      </div>
+    </div>
+  );
+}
+
+export default function Checkout() {
+  const { items } = useCart();
+  const { user, isAuthenticated, saveAddress } = useAuth();
 
   if (items.length === 0) {
     return (
@@ -60,254 +1105,11 @@ export default function Checkout() {
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 max-w-7xl mx-auto py-10 px-6 tracking-tighter">
-      <div className="bg-white rounded-lg p-6">
-        <h2 className="text-2xl font-semibold mb-6">Shipping Address</h2>
-        {/* Removed max-w-md to allow the form to fill its grid space properly */}
-        <form onSubmit={handleCreateCheckout} className="w-full">
-          <h3 className="text-lg mb-6 capitalize font-medium">Checkout</h3>
-
-          <div className="mb-6">
-            <label htmlFor="email" className="block text-gray-700 mb-1">
-              Email
-            </label>
-            <input
-              type="email"
-              id="email"
-              value="user@example.com"
-              disabled
-              className="w-full border border-gray-300 bg-gray-50 rounded-md py-2 px-4 focus:outline-none focus:ring-2 focus:ring-black"
-            />
-          </div>
-
-          <h3 className="text-lg mb-4 font-medium">Delivery</h3>
-
-          {/* Grid layout for the inputs */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="firstName" className="block text-gray-700 mb-1">
-                First Name
-              </label>
-              <input
-                type="text"
-                id="firstName"
-                value={shippingAddress.firstName}
-                onChange={(e) =>
-                  setShippingAddress({
-                    ...shippingAddress,
-                    firstName: e.target.value,
-                  })
-                }
-                className="w-full border border-gray-300 rounded-md py-2 px-4 focus:outline-none focus:ring-2 focus:ring-black"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="lastName" className="block text-gray-700 mb-1">
-                Last Name
-              </label>
-              <input
-                type="text"
-                id="lastName"
-                value={shippingAddress.lastName}
-                onChange={(e) =>
-                  setShippingAddress({
-                    ...shippingAddress,
-                    lastName: e.target.value,
-                  })
-                }
-                className="w-full border border-gray-300 rounded-md py-2 px-4 focus:outline-none focus:ring-2 focus:ring-black"
-              />
-            </div>
-
-            {/* Address made to span across both columns */}
-            <div className="md:col-span-2">
-              <label htmlFor="address" className="block text-gray-700 mb-1">
-                Address
-              </label>
-              <input
-                type="text"
-                id="address"
-                required
-                value={shippingAddress.address}
-                onChange={(e) =>
-                  setShippingAddress({
-                    ...shippingAddress,
-                    address: e.target.value,
-                  })
-                }
-                className="w-full border border-gray-300 rounded-md py-2 px-4 focus:outline-none focus:ring-2 focus:ring-black"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="city" className="block text-gray-700 mb-1">
-                City
-              </label>
-              <input
-                type="text"
-                id="city"
-                value={shippingAddress.city}
-                onChange={(e) =>
-                  setShippingAddress({
-                    ...shippingAddress,
-                    city: e.target.value,
-                  })
-                }
-                className="w-full border border-gray-300 rounded-md py-2 px-4 focus:outline-none focus:ring-2 focus:ring-black"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="postalCode" className="block text-gray-700 mb-1">
-                Postal Code
-              </label>
-              <input
-                type="text"
-                id="postalCode"
-                value={shippingAddress.postalCode}
-                onChange={(e) =>
-                  setShippingAddress({
-                    ...shippingAddress,
-                    postalCode: e.target.value,
-                  })
-                }
-                className="w-full border border-gray-300 rounded-md py-2 px-4 focus:outline-none focus:ring-2 focus:ring-black"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="country" className="block text-gray-700 mb-1">
-                Country
-              </label>
-              <input
-                type="text"
-                id="country"
-                value={shippingAddress.country}
-                onChange={(e) =>
-                  setShippingAddress({
-                    ...shippingAddress,
-                    country: e.target.value,
-                  })
-                }
-                className="w-full border border-gray-300 rounded-md py-2 px-4 focus:outline-none focus:ring-2 focus:ring-black"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="phone" className="block text-gray-700 mb-1">
-                Phone
-              </label>
-              <input
-                type="text"
-                id="phone"
-                value={shippingAddress.phone}
-                onChange={(e) =>
-                  setShippingAddress({
-                    ...shippingAddress,
-                    phone: e.target.value,
-                  })
-                }
-                className="w-full border border-gray-300 rounded-md py-2 px-4 focus:outline-none focus:ring-2 focus:ring-black"
-              />
-            </div>
-          </div>
-
-          <div className="mt-6">
-            {hasUnavailableItems ? (
-              <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-                Remove sold-out or unavailable items from your order summary
-                before continuing to payment.
-              </div>
-            ) : !checkoutId ? (
-              <button
-                type="submit"
-                className="w-full bg-black text-white py-3 rounded-lg font-semibold hover:bg-gray-800 transition-colors"
-              >
-                Continue to Payment
-              </button>
-            ) : (
-              <div className="p-4 bg-gray-50 border rounded-md text-center">
-                <p className="text-sm text-gray-500 mt-1">Pay with PayPal</p>
-                <PaypalButton
-                  amount={total}
-                  onSuccess={handlePaypalSuccess}
-                  onError={() => alert("Payment failed please try again")}
-                />
-              </div>
-            )}
-          </div>
-        </form>
-      </div>
-      {/* right side - order summary */}
-      <div className="bg-gray-50 p-6 rounded-lg">
-        <h3 className="text-lg mb-4">Order Summary</h3>
-        <div className="border-t py-4 mb-4">
-          {items.map((product) => (
-            <div
-              key={product.sku}
-              className={`flex items-start justify-between py-3 border-b ${
-                product.isUnavailable ? "bg-red-50/70 px-2 rounded" : ""
-              }`}
-            >
-              <div className="flex items-start">
-                <img
-                  src={product.image}
-                  alt={product.name}
-                  className={`w-20 h-24 object-cover mr-4 rounded ${
-                    product.isUnavailable ? "opacity-50 grayscale" : ""
-                  }`}
-                />
-                <div>
-                  <h3 className="text-md font-medium">{product.name}</h3>
-                  {product.isUnavailable ? (
-                    <div className="mt-1 space-y-1">
-                      <p className="text-xs font-semibold text-red-600">
-                        {product.unavailableReason || "Unavailable"}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => removeItem(product.sku)}
-                        className="text-xs font-semibold text-red-700 underline hover:text-red-900"
-                      >
-                        Remove item
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <p className="text-gray-500">
-                        ${product.price.toFixed(2)} × {product.quantity}
-                      </p>
-                      <p className="text-sm text-gray-500">
-                        Color: {product.color}
-                      </p>
-                    </>
-                  )}
-                </div>
-              </div>
-              <p className="text-sm text-gray-500">Size: {product.size}</p>
-            </div>
-          ))}
-        </div>
-        <div className="flex justify-between items-center text-lg mb-2">
-          <p>Subtotal</p>
-          <p>${subtotal.toFixed(2)}</p>
-        </div>
-        {discountAmount > 0 && (
-          <div className="flex justify-between items-center text-lg mb-2 text-emerald-700">
-            <p>Discount ({appliedCoupon?.code})</p>
-            <p>-${discountAmount.toFixed(2)}</p>
-          </div>
-        )}
-        <div className="flex justify-between items-center text-lg">
-          <p>Shipping</p>
-          <p>{shippingCost === 0 ? "Free" : `$${shippingCost.toFixed(2)}`}</p>
-        </div>
-        <div className="flex justify-between items-center text-lg mt-4 border-t pt-4 font-semibold">
-          <p>Total</p>
-          <p>${total.toFixed(2)}</p>
-        </div>
-      </div>
-    </div>
+    <CheckoutForm
+      key={user?._id || "guest"}
+      user={user}
+      isAuthenticated={isAuthenticated}
+      saveAddress={saveAddress}
+    />
   );
 }

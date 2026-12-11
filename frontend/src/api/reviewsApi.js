@@ -6,6 +6,7 @@ import {
   simulateNetwork,
   writeApiStorage,
 } from "./mockClient.js";
+import { hasPurchasedProduct } from "./ordersApi.js";
 
 const SEED_REVIEWS = [
   {
@@ -40,42 +41,61 @@ function loadReviews() {
   return readApiStorage(API_STORAGE_KEYS.REVIEWS, SEED_REVIEWS);
 }
 
+/**
+ * Fetches approved reviews for a product sorted newest-first.
+ */
 export function getReviewsByProductId(productId, options = {}) {
   return simulateNetwork(() => {
     return loadReviews()
-      .filter((review) => review.productId === productId && review.status === "approved")
+      .filter(
+        (review) =>
+          review.productId === productId && review.status === "approved",
+      )
       .sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       );
   }, options);
 }
 
-export function addReview(productId, payload, options = {}) {
+/**
+ * Adds a product review. Requires a verified non-cancelled purchase on the product
+ * and keeps aggregate rating/numReviews consistent on the product record.
+ */
+export async function addReview(productId, payload, options = {}) {
+  const email = String(payload?.userEmail || "").trim().toLowerCase();
+  const isVerified = await hasPurchasedProduct(email, productId, {
+    delayMs: 0,
+    signal: options.signal,
+  });
+
   return simulateNetwork(() => {
     if (!payload?.rating || !payload?.comment?.trim()) {
-      throw new ApiError(400, "Rating and review comment are required", "VALIDATION_ERROR");
+      throw new ApiError(
+        400,
+        "Rating and review comment are required",
+        "VALIDATION_ERROR",
+      );
     }
 
-    const orders = readApiStorage(API_STORAGE_KEYS.ORDERS, []);
-    const email = String(payload.userEmail || "").toLowerCase();
-    const verifiedPurchase = Boolean(
-      email &&
-        orders.some(
-          (order) =>
-            order.customerEmail?.toLowerCase() === email &&
-            order.orderItems?.some((item) => item.productId === productId),
-        ),
-    );
+    if (!isVerified) {
+      throw new ApiError(
+        403,
+        "Only verified buyers who purchased this product can submit a review",
+        "VERIFIED_PURCHASE_REQUIRED",
+      );
+    }
 
+    const normalizedRating = Math.min(5, Math.max(1, Number(payload.rating)));
     const newReview = {
-      _id: `rev-${Date.now()}`,
+      _id: `rev-${Date.now()}-${Math.floor(10 + Math.random() * 90)}`,
       productId,
-      userName: payload.userName || "Shopper",
+      userName: payload.userName?.trim() || "Verified Shopper",
       userEmail: email,
-      rating: Math.min(5, Math.max(1, Number(payload.rating))),
-      title: payload.title?.trim() || "Customer Review",
+      rating: normalizedRating,
+      title: payload.title?.trim() || "Verified Review",
       comment: payload.comment.trim(),
-      verifiedPurchase,
+      verifiedPurchase: true,
       status: "approved",
       createdAt: new Date().toISOString(),
     };
@@ -83,24 +103,22 @@ export function addReview(productId, payload, options = {}) {
     const reviews = [newReview, ...loadReviews()];
     writeApiStorage(API_STORAGE_KEYS.REVIEWS, reviews);
 
-    // Sync aggregate rating & count on product record
-    const productReviews = reviews.filter(
-      (item) => item.productId === productId && item.status === "approved",
-    );
-    const avgRating =
-      productReviews.reduce((sum, item) => sum + item.rating, 0) /
-      productReviews.length;
-
+    // Update aggregate rating monotonically without wiping seeded baseline counts
     const products = readApiStorage(API_STORAGE_KEYS.PRODUCTS, SEED_PRODUCTS);
-    const nextProducts = products.map((product) =>
-      product._id === productId
-        ? {
-            ...product,
-            rating: Number(avgRating.toFixed(1)),
-            numReviews: productReviews.length,
-          }
-        : product,
-    );
+    const nextProducts = products.map((product) => {
+      if (product._id !== productId) return product;
+      const prevCount = Math.max(0, Number(product.numReviews) || 0);
+      const prevAvg = Number(product.rating) || 0;
+      const nextCount = prevCount + 1;
+      const nextAvg = Number(
+        ((prevAvg * prevCount + normalizedRating) / nextCount).toFixed(1),
+      );
+      return {
+        ...product,
+        rating: nextAvg,
+        numReviews: nextCount,
+      };
+    });
     writeApiStorage(API_STORAGE_KEYS.PRODUCTS, nextProducts);
 
     return newReview;

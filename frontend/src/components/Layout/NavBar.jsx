@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   HiOutlineHeart,
   HiOutlineUser,
@@ -7,15 +7,19 @@ import {
   HiBars3BottomRight,
 } from "react-icons/hi2";
 import { IoMdClose } from "react-icons/io";
+import { toast } from "sonner";
 import SearchBar from "../Common/SearchBar";
-import myLogo from "../../assets/images/logo.png";
+import myLogo from "../../assets/images/logo.webp";
+import { useAuth } from "../../context/authContext";
 import { useCart } from "../../context/cartContext";
 import { useWishlist } from "../../context/wishlistContext";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
 import CartDrawer from "./CartDrawer";
 
 export default function NavBar() {
+  const navigate = useNavigate();
   const [navDrawerOpen, setNavDrawerOpen] = useState(false);
+  const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const { itemCount, toggleDrawer } = useCart();
   const { wishlistCount } = useWishlist();
 
@@ -32,12 +36,21 @@ export default function NavBar() {
     onClose: closeNavDrawer,
   });
 
+  const handleMobileLogout = async () => {
+    await logout();
+    closeNavDrawer();
+    toast.info("Signed out.");
+    navigate("/");
+  };
+
   const navLinks = [
     { name: "Men", path: "/collections/men" },
     { name: "Women", path: "/collections/women" },
     { name: "Top Wear", path: "/collections/top-wear" },
     { name: "Bottom Wear", path: "/collections/bottom-wear" },
   ];
+
+  const userInitial = user?.name ? user.name.trim()[0]?.toUpperCase() : "";
 
   return (
     <>
@@ -70,28 +83,46 @@ export default function NavBar() {
           </div>
 
           {/* Right Side */}
-          <div className="flex items-center gap-4 md:gap-5">
+          <div className="flex items-center gap-3 md:gap-4">
             {/* Search */}
             <div className="hidden md:block">
               <SearchBar />
             </div>
 
-            {/* Admin */}
-            <Link
-              to="/admin"
-              className="block rounded bg-black px-2 py-0.5 text-sm text-white"
-            >
-              Admin
-            </Link>
+            {/* Admin Link (Admin only) */}
+            {isAdmin && (
+              <Link
+                to="/admin"
+                className="rounded bg-black px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-gray-800"
+              >
+                Admin
+              </Link>
+            )}
 
-            {/* Profile */}
-            <Link
-              to="/profile"
-              aria-label="Account profile"
-              className="rounded-full p-2 text-gray-700 transition duration-300 hover:bg-gray-100 hover:text-rabbit-red"
-            >
-              <HiOutlineUser className="h-6 w-6" />
-            </Link>
+            {/* Profile / Sign In */}
+            {isAuthenticated ? (
+              <Link
+                to="/profile"
+                aria-label={`Account profile (${user?.name})`}
+                title={user?.name}
+                className="flex items-center gap-1.5 rounded-full p-1.5 text-gray-700 transition duration-300 hover:bg-gray-100 hover:text-rabbit-red"
+              >
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-black text-xs font-bold text-white">
+                  {userInitial}
+                </span>
+              </Link>
+            ) : (
+              <Link
+                to="/login"
+                aria-label="Sign in to account"
+                className="flex items-center gap-1 rounded-full p-2 text-sm font-medium text-gray-700 transition duration-300 hover:bg-gray-100 hover:text-rabbit-red"
+              >
+                <HiOutlineUser className="h-6 w-6" />
+                <span className="hidden text-xs font-semibold lg:inline">
+                  Sign In
+                </span>
+              </Link>
+            )}
 
             {/* Wishlist */}
             <Link
@@ -156,7 +187,9 @@ export default function NavBar() {
         aria-hidden={!navDrawerOpen}
         aria-label="Mobile navigation"
         className={`fixed left-0 top-0 z-50 h-full w-[80%] max-w-sm bg-white shadow-2xl transition-all duration-300 focus:outline-none ${
-          navDrawerOpen ? "visible translate-x-0" : "invisible -translate-x-full"
+          navDrawerOpen
+            ? "visible translate-x-0"
+            : "invisible -translate-x-full"
         }`}
       >
         <div className="flex items-center justify-between border-b border-gray-100 p-5">
@@ -198,6 +231,53 @@ export default function NavBar() {
           >
             Wishlist ({wishlistCount})
           </Link>
+
+          <div className="mt-2 border-t border-gray-100 pt-3">
+            {isAuthenticated ? (
+              <>
+                <Link
+                  to="/profile"
+                  onClick={closeNavDrawer}
+                  className="block rounded-lg px-4 py-3 text-sm font-semibold text-gray-800 hover:bg-gray-100"
+                >
+                  My Profile ({user?.name})
+                </Link>
+                {isAdmin && (
+                  <Link
+                    to="/admin"
+                    onClick={closeNavDrawer}
+                    className="block rounded-lg px-4 py-3 text-sm font-semibold text-gray-800 hover:bg-gray-100"
+                  >
+                    Admin Dashboard
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={handleMobileLogout}
+                  className="mt-2 w-full rounded-lg bg-red-50 px-4 py-2.5 text-left text-sm font-semibold text-red-600 hover:bg-red-100"
+                >
+                  Logout
+                </button>
+              </>
+            ) : (
+              <div className="flex flex-col gap-2 px-2">
+                <Link
+                  to="/login"
+                  onClick={closeNavDrawer}
+                  className="rounded-lg bg-black px-4 py-2.5 text-center text-sm font-semibold text-white"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  to="/register"
+                  onClick={closeNavDrawer}
+                  className="rounded-lg border border-gray-300 px-4 py-2.5 text-center text-sm font-semibold text-gray-800"
+                >
+                  Create Account
+                </Link>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </>

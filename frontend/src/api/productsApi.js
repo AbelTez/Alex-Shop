@@ -125,6 +125,26 @@ function computeContextualFacetCounts(baseProducts, filters) {
     material: {},
   };
 
+  // Seed all options present in the collection with 0 so FilterSideBar stays
+  // self-maintaining for any newly added admin brands, materials, or categories.
+  for (const product of baseProducts) {
+    if (product.category && !(product.category in counts.category)) {
+      counts.category[product.category] = 0;
+    }
+    if (product.brand && !(product.brand in counts.brand)) {
+      counts.brand[product.brand] = 0;
+    }
+    if (product.material && !(product.material in counts.material)) {
+      counts.material[product.material] = 0;
+    }
+    for (const c of getProductColors(product)) {
+      if (!(c.color in counts.color)) counts.color[c.color] = 0;
+    }
+    for (const s of getProductSizes(product)) {
+      if (!(s.size in counts.size)) counts.size[s.size] = 0;
+    }
+  }
+
   for (const product of baseProducts) {
     if (matchesProductFilters(product, filters, "category") && product.category) {
       counts.category[product.category] =
@@ -351,11 +371,45 @@ export function updateProduct(productId, updates, options = {}) {
       throw new ApiError(404, "Product not found", "PRODUCT_NOT_FOUND");
     }
 
+    const previous = products[idx];
     const updated = {
-      ...products[idx],
+      ...previous,
       ...updates,
-      _id: products[idx]._id,
+      _id: previous._id,
     };
+
+    if (Array.isArray(updates.variants)) {
+      const prevBySku = new Map(
+        getVariants(previous).map((v) => [v.sku, Number(v.stock) || 0]),
+      );
+      for (const nextVar of updates.variants) {
+        const nextStock = Number(nextVar.stock) || 0;
+        if (prevBySku.has(nextVar.sku)) {
+          const prevStock = prevBySku.get(nextVar.sku);
+          if (nextStock !== prevStock) {
+            appendInventoryLog({
+              productId: updated._id,
+              productName: updated.name,
+              sku: nextVar.sku,
+              delta: nextStock - prevStock,
+              previousStock: prevStock,
+              newStock: nextStock,
+              reason: "admin_product_edit",
+            });
+          }
+        } else if (nextStock > 0) {
+          appendInventoryLog({
+            productId: updated._id,
+            productName: updated.name,
+            sku: nextVar.sku,
+            delta: nextStock,
+            previousStock: 0,
+            newStock: nextStock,
+            reason: "variant_added",
+          });
+        }
+      }
+    }
 
     const nextProducts = [...products];
     nextProducts[idx] = updated;

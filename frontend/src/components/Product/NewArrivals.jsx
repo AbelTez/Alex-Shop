@@ -128,6 +128,8 @@ export default function NewArrivals() {
                   >
                     <div>
                       <img
+                        loading="lazy"
+                        decoding="async"
                         src={coverImage.url}
                         alt={coverImage.altText || product.name}
                         className="h-95 w-full object-cover transition duration-500 group-hover:scale-105"

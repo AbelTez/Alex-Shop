@@ -172,6 +172,8 @@ export default function SearchBar() {
                             className="flex items-center gap-4 px-4 py-3 transition hover:bg-gray-50"
                           >
                             <img
+                              loading="lazy"
+                              decoding="async"
                               src={cover.url}
                               alt={cover.altText || product.name}
                               className="h-12 w-10 rounded-lg object-cover"

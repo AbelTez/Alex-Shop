@@ -28,6 +28,8 @@ export default function CartContents() {
                 className="shrink-0 overflow-hidden rounded-xl bg-gray-100"
               >
                 <img
+                  loading="lazy"
+                  decoding="async"
                   src={product.image}
                   alt={product.name}
                   className={`h-24 w-20 object-cover transition duration-300 ${

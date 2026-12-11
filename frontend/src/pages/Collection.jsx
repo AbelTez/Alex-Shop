@@ -10,6 +10,8 @@ import * as productsApi from "../api/productsApi";
 import FilterSideBar from "../components/Product/FilterSideBar";
 import SortOptions from "../components/Product/SortOptions";
 import ProductGrid from "../components/Product/ProductGrid";
+import { useDocumentMeta } from "../hooks/useDocumentMeta";
+import { analytics } from "../utils/analytics";
 
 const CHIP_CONFIG = [
   { key: "search", label: "Search", multi: false },
@@ -101,6 +103,12 @@ export default function Collection() {
         loadedKey: queryKey,
         error: null,
       });
+
+      const searchTerm = new URLSearchParams(searchKey).get("search");
+      if (searchTerm) {
+        analytics.search(searchTerm, data.total);
+      }
+      analytics.viewItemList(`collection:${collection}`, data.items);
     };
 
     const handleError = (err) => {
@@ -143,6 +151,15 @@ export default function Collection() {
     if (!collection || collection === "all") return "All Collections";
     return collection.replace(/-/g, " ");
   }, [collection, activeSearch]);
+
+  // Search-result pages should not be indexed; collection pages should.
+  useDocumentMeta({
+    title: collectionTitle.replace(/\b\w/g, (c) => c.toUpperCase()),
+    description: activeSearch
+      ? `Search results for "${activeSearch}" at Rabbit Store.`
+      : `Shop the ${collectionTitle} edit at Rabbit Store. Free standard shipping on domestic orders over $100.`,
+    noIndex: Boolean(activeSearch),
+  });
 
   const activeChips = useMemo(() => {
     const chips = [];

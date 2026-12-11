@@ -1,5 +1,4 @@
-import React from "react";
-import heroImage from "../../assets/images/hero1.jpg";
+import heroImage from "../../assets/images/hero1.webp";
 import { Link } from "react-router-dom";
 
 export default function Hero() {

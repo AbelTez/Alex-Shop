@@ -10,6 +10,8 @@ import * as productsApi from "../../api/productsApi";
 import { useCart } from "../../context/cartContext";
 import { useProducts } from "../../context/productContext";
 import { useWishlist } from "../../context/wishlistContext";
+import { useDocumentMeta } from "../../hooks/useDocumentMeta";
+import { analytics } from "../../utils/analytics";
 import { recordProductView } from "../../utils/recentlyViewedHelpers";
 import {
   findVariant,
@@ -22,12 +24,14 @@ import {
   getProductTotalStock,
   getRelatedProductsFromList,
   getStockStatus,
+  getVariants,
 } from "../../utils/productHelpers";
 import BackInStockNotify from "./BackInStockNotify";
 import CompleteTheLook from "./CompleteTheLook";
 import ProductGallery from "./ProductGallery";
 import ProductGrid from "./ProductGrid";
 import ProductInfoAccordions from "./ProductInfoAccordions";
+import ProductReviews from "./ProductReviews";
 import RecentlyViewedSection from "./RecentlyViewedSection";
 import SizeGuideModal from "./SizeGuideModal";
 
@@ -216,9 +220,18 @@ function ProductDetailsContent({
                       <span className="font-semibold text-gray-900">
                         {Number(product.rating).toFixed(1)}
                       </span>
-                      <span className="text-gray-400">
-                        ({product.numReviews} reviews)
-                      </span>
+                      {showBreadcrumbs ? (
+                        <a
+                          href="#customer-reviews"
+                          className="text-gray-500 underline underline-offset-4 hover:text-black"
+                        >
+                          ({product.numReviews} reviews)
+                        </a>
+                      ) : (
+                        <span className="text-gray-400">
+                          ({product.numReviews} reviews)
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -414,6 +427,8 @@ function ProductDetailsContent({
 
           <CompleteTheLook items={complementaryProducts} basePrice={price} />
 
+          {showBreadcrumbs && <ProductReviews product={product} />}
+
           <div className="mt-16">
             <h2 className="mb-6 text-center text-2xl font-bold text-gray-900">
               You may also like
@@ -513,8 +528,67 @@ export default function ProductDetails({ product: propProduct = null }) {
   useEffect(() => {
     if (!propProduct && id && resolvedProduct?._id) {
       recordProductView(resolvedProduct._id);
+      analytics.viewItem(resolvedProduct, getDefaultVariant(resolvedProduct));
     }
-  }, [propProduct, id, resolvedProduct?._id]);
+  }, [propProduct, id, resolvedProduct]);
+
+  // Product structured data: this is what puts price, availability, and star
+  // ratings into search results. Offers are emitted per sellable variant.
+  const productJsonLd = useMemo(() => {
+    if (!resolvedProduct) return null;
+
+    const variants = getVariants(resolvedProduct);
+    const images = getProductDisplayImages(resolvedProduct).map(
+      (img) => img.url,
+    );
+
+    const schema = {
+      "@context": "https://schema.org",
+      "@type": "Product",
+      name: resolvedProduct.name,
+      description: resolvedProduct.description,
+      sku: variants[0]?.sku,
+      image: images,
+      brand: { "@type": "Brand", name: resolvedProduct.brand },
+      category: resolvedProduct.category,
+      material: resolvedProduct.material || undefined,
+      offers: variants.map((variant) => ({
+        "@type": "Offer",
+        sku: variant.sku,
+        price: Number(variant.price).toFixed(2),
+        priceCurrency: "USD",
+        availability:
+          variant.stock > 0
+            ? "https://schema.org/InStock"
+            : "https://schema.org/OutOfStock",
+        itemCondition: "https://schema.org/NewCondition",
+      })),
+    };
+
+    if (resolvedProduct.numReviews > 0) {
+      schema.aggregateRating = {
+        "@type": "AggregateRating",
+        ratingValue: Number(resolvedProduct.rating).toFixed(1),
+        reviewCount: resolvedProduct.numReviews,
+      };
+    }
+
+    return schema;
+  }, [resolvedProduct]);
+
+  // Home renders this component as a showcase; only the real PDP route owns
+  // the document title and canonical URL.
+  const isStandaloneRoute = !propProduct && Boolean(id);
+  useDocumentMeta({
+    title: isStandaloneRoute ? resolvedProduct?.name : undefined,
+    description: isStandaloneRoute
+      ? resolvedProduct?.description?.slice(0, 160)
+      : undefined,
+    image: isStandaloneRoute
+      ? getProductDisplayImages(resolvedProduct)[0]?.url
+      : "",
+    jsonLd: isStandaloneRoute ? productJsonLd : null,
+  });
 
   const similarProducts = useMemo(
     () => getRelatedProductsFromList(publishedProducts, resolvedProduct, 4),

@@ -1,7 +1,15 @@
 import { Link } from "react-router-dom";
 import { HiOutlineArrowLeft, HiOutlineShoppingBag } from "react-icons/hi2";
 
+import { useDocumentMeta } from "../hooks/useDocumentMeta";
 export default function NotFound() {
+  useDocumentMeta({
+    title: "Page Not Found",
+    description:
+      "The page you are looking for could not be found.",
+    noIndex: true,
+  });
+
   return (
     <section className="mx-auto flex min-h-[65vh] max-w-3xl flex-col items-center justify-center px-6 py-20 text-center">
       <p className="text-xs font-bold uppercase tracking-[0.35em] text-rabbit-red">

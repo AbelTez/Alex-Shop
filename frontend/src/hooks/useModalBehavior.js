@@ -52,14 +52,24 @@ export function useModalBehavior({ isOpen, onClose, onKeyDown }) {
 
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
 
-        if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
+        // Focus escaped the dialog entirely (clicked outside, browser chrome,
+        // programmatic blur). Pull it back rather than letting Tab walk the
+        // page behind the overlay.
+        if (!dialogRef.current.contains(active)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+          return;
+        }
+
+        if (event.shiftKey && (active === first || active === dialogRef.current)) {
           event.preventDefault();
           last.focus();
           return;
         }
 
-        if (!event.shiftKey && document.activeElement === last) {
+        if (!event.shiftKey && active === last) {
           event.preventDefault();
           first.focus();
           return;

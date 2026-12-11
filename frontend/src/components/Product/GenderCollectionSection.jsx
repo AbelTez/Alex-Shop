@@ -1,7 +1,6 @@
-import React from "react";
 import { Link } from "react-router-dom";
 import womenCollectionImage from "../../assets/images/womenCollection.jpg";
-import menCollectionImage from "../../assets/images/menCollection.png";
+import menCollectionImage from "../../assets/images/menCollection.webp";
 
 export default function GenderCollectionSection() {
   const collections = [
@@ -45,6 +44,8 @@ export default function GenderCollectionSection() {
             >
               {/* Image */}
               <img
+                loading="lazy"
+                decoding="async"
                 src={collection.image}
                 alt={collection.title}
                 className="h-150 w-full object-cover transition-transform duration-700 group-hover:scale-105"

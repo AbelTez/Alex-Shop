@@ -6,6 +6,7 @@ import {
   hydrateCartItems,
   mergeCartItem,
 } from "../utils/cartHelpers";
+import { analytics } from "../utils/analytics";
 import { CartContext } from "./cartContext";
 import { useProducts } from "./productContext";
 
@@ -99,6 +100,7 @@ export function CartProvider({ children }) {
         return { ...prev, items: merged.items };
       });
 
+      analytics.addToCart(product, variant, preview.addedQuantity);
       announce(
         `Added ${preview.addedQuantity} ${product.name} (${variant.color}, ${variant.size}) to your cart.`,
       );
@@ -159,6 +161,7 @@ export function CartProvider({ children }) {
         items: prev.items.filter((item) => item.sku !== sku),
       }));
 
+      analytics.removeFromCart(target);
       announce(`Removed ${target.name} from your cart.`);
     },
     [items, announce],
@@ -202,6 +205,14 @@ export function CartProvider({ children }) {
     announce("Promo code removed.");
   }, [announce]);
 
+  // Report cart views when the drawer opens, not on every total change.
+  useEffect(() => {
+    if (isDrawerOpen) {
+      analytics.viewCart(items, totals.total);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDrawerOpen]);
+
   // Zero-width space on alternating calls mutates DOM text so identical consecutive actions re-announce
   const liveAnnouncement =
     announcementState.text && announcementState.seq % 2 === 1
@@ -215,7 +226,6 @@ export function CartProvider({ children }) {
       couponError,
       isValidatingCoupon,
       isDrawerOpen,
-      announcement: announcementState.text,
       ...totals,
       openDrawer,
       closeDrawer,
@@ -233,7 +243,6 @@ export function CartProvider({ children }) {
       couponError,
       isValidatingCoupon,
       isDrawerOpen,
-      announcementState.text,
       totals,
       openDrawer,
       closeDrawer,

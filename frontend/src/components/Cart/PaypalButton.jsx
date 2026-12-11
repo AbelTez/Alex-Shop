@@ -1,14 +1,15 @@
-import React from "react";
-import { PayPalScriptProvider, PayPalButtons } from "@paypal/react-paypal-js";
+import { PayPalButtons, PayPalScriptProvider } from "@paypal/react-paypal-js";
 
 export default function PaypalButton({ amount, onSuccess, onError }) {
   const clientId = import.meta.env.VITE_PAYPAL_CLIENT_ID;
 
   if (!clientId) {
     return (
-      <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        PayPal is not configured. Set VITE_PAYPAL_CLIENT_ID in your frontend
-        environment and restart the dev server.
+      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-xs text-amber-800">
+        PayPal sandbox is not configured (`VITE_PAYPAL_CLIENT_ID` unset). Use{" "}
+        <span className="font-semibold">Credit / Debit Card</span> or{" "}
+        <span className="font-semibold">Cash on Delivery</span> below for local
+        testing.
       </div>
     );
   }

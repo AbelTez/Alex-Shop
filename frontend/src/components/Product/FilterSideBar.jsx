@@ -1,21 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
-const CATEGORIES = ["Top Wear", "Bottom Wear", "Accessories"];
-const GENDERS = ["Men", "Women"];
-const COLORS = [
-  { name: "Black", hex: "#111827" },
-  { name: "White", hex: "#F9FAFB" },
-  { name: "Red", hex: "#DC2626" },
-  { name: "Blue", hex: "#1D4ED8" },
-  { name: "Green", hex: "#15803D" },
-  { name: "Yellow", hex: "#EAB308" },
-  { name: "Pink", hex: "#EC4899" },
-  { name: "Purple", hex: "#7C3AED" },
-];
-const SIZES = ["S", "M", "L", "XL", "XXL"];
-const MATERIALS = ["Cotton", "Polyester", "Wool"];
-const BRANDS = [
+const DEFAULT_CATEGORIES = ["Top Wear", "Bottom Wear", "Accessories"];
+const DEFAULT_GENDERS = ["Men", "Women"];
+const COLOR_HEX_MAP = {
+  Black: "#111827",
+  White: "#F9FAFB",
+  Red: "#DC2626",
+  Blue: "#1D4ED8",
+  Green: "#15803D",
+  Yellow: "#EAB308",
+  Pink: "#EC4899",
+  Purple: "#7C3AED",
+  Navy: "#1E3A8A",
+  Gray: "#6B7280",
+  Beige: "#D6C7B2",
+  Olive: "#4D7C0F",
+};
+const DEFAULT_COLORS = ["Black", "White", "Red", "Blue", "Green", "Yellow", "Pink", "Purple"];
+const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL"];
+const DEFAULT_SIZES = ["S", "M", "L", "XL", "XXL"];
+const DEFAULT_MATERIALS = ["Cotton", "Polyester", "Wool"];
+const DEFAULT_BRANDS = [
   "Urban Threads",
   "Modern Fit",
   "Street Style",
@@ -34,6 +40,19 @@ const isSameOption = (a, b) =>
 
 const includesOption = (list, target) =>
   Array.isArray(list) && list.some((item) => isSameOption(item, target));
+
+function mergeDynamicOptions(facetMap, fallbackOptions, selectedValues = []) {
+  const facetKeys = facetMap ? Object.keys(facetMap) : [];
+  const base = facetKeys.length > 0 ? facetKeys : fallbackOptions;
+  const merged = [...base];
+
+  for (const selected of selectedValues) {
+    if (selected && !merged.some((item) => isSameOption(item, selected))) {
+      merged.push(selected);
+    }
+  }
+  return merged;
+}
 
 export default function FilterSideBar({ facets = {} }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -64,6 +83,72 @@ export default function FilterSideBar({ facets = {} }) {
         Number.isFinite(rawMax) && rawMax > 0 ? rawMax : MAX_PRICE_CEILING,
     };
   }, [searchParams]);
+
+  const categories = useMemo(
+    () =>
+      mergeDynamicOptions(
+        facets.category,
+        DEFAULT_CATEGORIES,
+        filters.category ? [filters.category] : [],
+      ),
+    [facets.category, filters.category],
+  );
+
+  const genders = useMemo(
+    () =>
+      mergeDynamicOptions(
+        facets.gender,
+        DEFAULT_GENDERS,
+        filters.gender ? [filters.gender] : [],
+      ),
+    [facets.gender, filters.gender],
+  );
+
+  const colors = useMemo(
+    () =>
+      mergeDynamicOptions(
+        facets.color,
+        DEFAULT_COLORS,
+        filters.color ? [filters.color] : [],
+      ).map((name) => ({
+        name,
+        hex: COLOR_HEX_MAP[name] || name.toLowerCase(),
+      })),
+    [facets.color, filters.color],
+  );
+
+  const sizes = useMemo(
+    () =>
+      mergeDynamicOptions(facets.size, DEFAULT_SIZES, filters.size).sort(
+        (a, b) => {
+          const idxA = SIZE_ORDER.indexOf(a.toUpperCase());
+          const idxB = SIZE_ORDER.indexOf(b.toUpperCase());
+          if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+          if (idxA !== -1) return -1;
+          if (idxB !== -1) return 1;
+          return a.localeCompare(b);
+        },
+      ),
+    [facets.size, filters.size],
+  );
+
+  const brands = useMemo(
+    () =>
+      mergeDynamicOptions(facets.brand, DEFAULT_BRANDS, filters.brand).sort(
+        (a, b) => a.localeCompare(b),
+      ),
+    [facets.brand, filters.brand],
+  );
+
+  const materials = useMemo(
+    () =>
+      mergeDynamicOptions(
+        facets.material,
+        DEFAULT_MATERIALS,
+        filters.material,
+      ).sort((a, b) => a.localeCompare(b)),
+    [facets.material, filters.material],
+  );
 
   useEffect(() => {
     return () => {
@@ -200,7 +285,7 @@ export default function FilterSideBar({ facets = {} }) {
           Category
         </p>
         <div className="space-y-2">
-          {CATEGORIES.map((cat) => {
+          {categories.map((cat) => {
             const count = getCount("category", cat);
             const isSelected = isSameOption(filters.category, cat);
             const isDisabled = hasFacetData && count === 0 && !isSelected;
@@ -239,7 +324,7 @@ export default function FilterSideBar({ facets = {} }) {
       <div className="border-b border-gray-100 pb-5">
         <p className="mb-3 block text-sm font-semibold text-gray-800">Gender</p>
         <div className="grid grid-cols-2 gap-2">
-          {GENDERS.map((gender) => {
+          {genders.map((gender) => {
             const count = getCount("gender", gender);
             const isSelected = isSameOption(filters.gender, gender);
             const isDisabled = hasFacetData && count === 0 && !isSelected;
@@ -278,11 +363,11 @@ export default function FilterSideBar({ facets = {} }) {
       <div className="border-b border-gray-100 pb-5">
         <p className="mb-3 block text-sm font-semibold text-gray-800">Color</p>
         <div className="flex flex-wrap gap-2.5">
-          {COLORS.map(({ name, hex }) => {
+          {colors.map(({ name, hex }) => {
             const count = getCount("color", name);
             const isSelected = isSameOption(filters.color, name);
             const isDisabled = hasFacetData && count === 0 && !isSelected;
-            const isWhite = name === "White";
+            const isWhite = name.toLowerCase() === "white";
 
             return (
               <button
@@ -320,7 +405,7 @@ export default function FilterSideBar({ facets = {} }) {
       <div className="max-h-52 overflow-y-auto border-b border-gray-100 pb-5 pr-1">
         <p className="mb-3 block text-sm font-semibold text-gray-800">Brand</p>
         <div className="space-y-2.5">
-          {BRANDS.map((brand) => {
+          {brands.map((brand) => {
             const count = getCount("brand", brand);
             const isSelected = includesOption(filters.brand, brand);
             const isDisabled = hasFacetData && count === 0 && !isSelected;
@@ -361,7 +446,7 @@ export default function FilterSideBar({ facets = {} }) {
       <div className="border-b border-gray-100 pb-5">
         <p className="mb-3 block text-sm font-semibold text-gray-800">Size</p>
         <div className="flex flex-wrap gap-2">
-          {SIZES.map((size) => {
+          {sizes.map((size) => {
             const count = getCount("size", size);
             const isSelected = includesOption(filters.size, size);
             const isDisabled = hasFacetData && count === 0 && !isSelected;
@@ -402,7 +487,7 @@ export default function FilterSideBar({ facets = {} }) {
           Material
         </p>
         <div className="space-y-2.5">
-          {MATERIALS.map((material) => {
+          {materials.map((material) => {
             const count = getCount("material", material);
             const isSelected = includesOption(filters.material, material);
             const isDisabled = hasFacetData && count === 0 && !isSelected;
