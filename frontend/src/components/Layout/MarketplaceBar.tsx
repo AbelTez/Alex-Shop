@@ -1,4 +1,10 @@
-import { HiOutlineCurrencyDollar, HiOutlineMapPin, HiOutlineScale } from "react-icons/hi2";
+import {
+  HiOutlineCurrencyDollar,
+  HiOutlineGlobeAlt,
+  HiOutlineMapPin,
+  HiOutlineScale,
+  HiOutlineSignal,
+} from "react-icons/hi2";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useMarketplace } from "../../context/marketplaceContext.ts";
 import { MARKETPLACE_LOCATIONS } from "../../data/locations.ts";
@@ -21,6 +27,14 @@ export default function MarketplaceBar() {
   const {
     currency,
     setCurrency,
+    locale,
+    setLocale,
+    t,
+    dataSaver,
+    toggleDataSaver,
+    isOnline,
+    offlineDraftsCount,
+    syncOfflineDraftsNow,
     selectedLocation,
     setSelectedLocation,
     compareIds,
@@ -101,13 +115,76 @@ export default function MarketplaceBar() {
           })}
         </div>
 
-        {/* Right: Seller Studio, Currency Switcher & Comparison Trigger */}
-        <div className="flex items-center gap-2.5">
+        {/* Right: Data Saver, Offline Queue, Language Switcher, Seller Studio, Currency & Compare */}
+        <div className="flex flex-wrap items-center gap-2">
+          {!isOnline && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-900">
+              {t("bar.offline")}
+            </span>
+          )}
+
+          {offlineDraftsCount > 0 && (
+            <button
+              type="button"
+              onClick={() => void syncOfflineDraftsNow()}
+              className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-900 hover:bg-emerald-100"
+            >
+              {t("bar.queuedDrafts", { count: offlineDraftsCount })} ·{" "}
+              {t("bar.syncNow")}
+            </button>
+          )}
+
+          <button
+            type="button"
+            aria-pressed={dataSaver}
+            onClick={toggleDataSaver}
+            title="Compress images and trim animations for 3G connections"
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+              dataSaver
+                ? "border-emerald-700 bg-emerald-700 text-white"
+                : "border-slate-200 bg-white text-slate-700 hover:border-black"
+            }`}
+          >
+            <HiOutlineSignal className="h-3.5 w-3.5" aria-hidden="true" />
+            {dataSaver ? t("bar.dataSaverOn") : t("bar.dataSaver")}
+          </button>
+
+          <div
+            role="group"
+            aria-label="Language selector"
+            className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs"
+          >
+            <HiOutlineGlobeAlt
+              className="mx-1 h-3.5 w-3.5 text-slate-400"
+              aria-hidden="true"
+            />
+            {(
+              [
+                { code: "en", label: "EN" },
+                { code: "am", label: "አማ" },
+              ] as const
+            ).map((lang) => (
+              <button
+                key={lang.code}
+                type="button"
+                aria-pressed={locale === lang.code}
+                onClick={() => setLocale(lang.code)}
+                className={`rounded-md px-2 py-0.5 text-[11px] font-bold transition ${
+                  locale === lang.code
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {lang.label}
+              </button>
+            ))}
+          </div>
+
           <Link
             to="/seller/dashboard"
             className="hidden rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-800 transition hover:border-black sm:inline-flex"
           >
-            Seller Hub
+            {t("bar.sellerHub")}
           </Link>
           {compareIds.length > 0 && (
             <button

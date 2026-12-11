@@ -50,7 +50,7 @@ export default function ModerationQueuePage() {
   const { user } = useAuth();
   const { formatPrice } = useMarketplace();
   const queueQuery = useModerationQueueQuery();
-  const { bulkModerateMutation } = useModerationMutations();
+  const { bulkModerateMutation, resolveReportMutation } = useModerationMutations();
   const { verificationMutation } = useSellerMutations();
 
   const [statusTab, setStatusTab] =
@@ -67,6 +67,7 @@ export default function ModerationQueuePage() {
   );
   const pendingSellers = queueQuery.data?.pendingSellers || [];
   const auditLog = queueQuery.data?.auditLog || [];
+  const reports = queueQuery.data?.reports || [];
   const sellerPlanUsage = useMemo(
     () => queueQuery.data?.sellerPlanUsage || [],
     [queueQuery.data?.sellerPlanUsage],
@@ -194,6 +195,27 @@ export default function ModerationQueuePage() {
     }
   };
 
+  const handleResolveReport = async (
+    reportId: string,
+    pauseListing: boolean,
+  ) => {
+    try {
+      await resolveReportMutation.mutateAsync({
+        reportId,
+        status: pauseListing ? "action_taken" : "dismissed",
+        pauseListing,
+        actorName: user?.name || "Store Admin",
+      });
+      toast.success(
+        pauseListing
+          ? "Report resolved & listing paused pending review."
+          : "Report reviewed and dismissed.",
+      );
+    } catch (err) {
+      toast.error((err as Error).message || "Could not resolve report.");
+    }
+  };
+
   if (queueQuery.isPending) {
     return (
       <div className="mx-auto max-w-7xl space-y-6">
@@ -256,6 +278,11 @@ export default function ModerationQueuePage() {
             value: stats?.pendingSellers ?? 0,
             tone: "text-indigo-700 bg-indigo-50 border-indigo-200",
           },
+          {
+            label: "Open User Reports",
+            value: stats?.openReports ?? 0,
+            tone: "text-rose-700 bg-rose-50 border-rose-200",
+          },
         ].map((card) => (
           <div
             key={card.label}
@@ -268,6 +295,77 @@ export default function ModerationQueuePage() {
           </div>
         ))}
       </div>
+
+      {/* Reported Listings Queue */}
+      {reports.length > 0 && (
+        <section className="rounded-2xl border border-rose-200 bg-rose-50/40 p-6">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-slate-900">
+              Flagged Listing Reports ({reports.filter((r) => r.status === "open").length} open)
+            </h2>
+          </div>
+
+          <div className="space-y-3">
+            {reports.map((rep) => (
+              <div
+                key={rep._id}
+                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-rose-100 bg-white p-4 text-xs"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-slate-900">
+                      {rep.listingName}
+                    </span>
+                    <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold uppercase text-rose-800">
+                      {rep.category.replace("_", " ")}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        rep.status === "open"
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {rep.status.replace("_", " ")}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-slate-700">{rep.details}</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Reported by {rep.reporterName} ({rep.reporterEmail}) · Store:{" "}
+                    {rep.sellerName}
+                  </p>
+                  {rep.resolutionNote && (
+                    <p className="mt-1 text-[11px] font-medium text-emerald-800">
+                      Resolution: {rep.resolutionNote}
+                    </p>
+                  )}
+                </div>
+
+                {rep.status === "open" && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={resolveReportMutation.isPending}
+                      onClick={() => void handleResolveReport(rep._id, true)}
+                      className="rounded-lg bg-red-600 px-3 py-1.5 font-bold text-white hover:bg-red-700"
+                    >
+                      Pause Listing & Resolve
+                    </button>
+                    <button
+                      type="button"
+                      disabled={resolveReportMutation.isPending}
+                      onClick={() => void handleResolveReport(rep._id, false)}
+                      className="rounded-lg border border-gray-300 px-3 py-1.5 font-bold text-slate-700 hover:border-black"
+                    >
+                      Dismiss Report
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Pending Seller KYC Verification Approvals */}
       {pendingSellers.length > 0 && (

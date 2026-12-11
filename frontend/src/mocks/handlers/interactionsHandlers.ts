@@ -7,12 +7,14 @@ import {
   isContactSellerListing,
   type Listing,
 } from "../../types/listing.ts";
+import { convertCurrencyAmount } from "../../utils/currencyHelpers.ts";
 import {
   applyMockDelay,
   normalizeListingRecord,
   readMockStore,
   writeMockStore,
 } from "../storage.ts";
+import { upsertListingOfferIntoThread } from "./chatHandlers.ts";
 
 function loadListings(): Listing[] {
   return readMockStore<unknown[]>(API_STORAGE_KEYS.LISTINGS, SEED_LISTINGS).map(
@@ -82,6 +84,22 @@ export const interactionsHandlers = [
 
     const existing = readMockStore<OfferRecord[]>(API_STORAGE_KEYS.OFFERS, []);
     writeMockStore(API_STORAGE_KEYS.OFFERS, [offer, ...existing]);
+
+    const amountUsd =
+      offer.amount && offer.amount > 0
+        ? convertCurrencyAmount(offer.amount, "USD", offer.currency)
+        : null;
+    upsertListingOfferIntoThread({
+      listing,
+      buyerName: offer.buyerName,
+      buyerEmail: offer.buyerEmail,
+      amountUsd,
+      displayCurrency: offer.currency,
+      displayAmount: offer.amount || 0,
+      text: offer.message,
+      type: offer.type,
+    });
+
     return HttpResponse.json(offer, { status: 201 });
   }),
 

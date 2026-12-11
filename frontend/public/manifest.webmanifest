@@ -1,0 +1,17 @@
+{
+  "name": "Rabbit Marketplace Ethiopia",
+  "short_name": "Rabbit",
+  "description": "Multi-vendor Ethiopian marketplace supporting Buy Now goods, local negotiable vehicles, and bookable services.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

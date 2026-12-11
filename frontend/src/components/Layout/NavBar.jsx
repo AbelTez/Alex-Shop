@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
+  HiOutlineChatBubbleLeftRight,
   HiOutlineHeart,
   HiOutlineUser,
   HiOutlineShoppingBag,
@@ -13,6 +14,7 @@ import myLogo from "../../assets/images/logo.webp";
 import { useAuth } from "../../context/authContext";
 import { useCart } from "../../context/cartContext";
 import { useWishlist } from "../../context/wishlistContext";
+import { useChatThreadsQuery } from "../../hooks/queries/useChatQueries";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
 import CartDrawer from "./CartDrawer";
 
@@ -22,6 +24,11 @@ export default function NavBar() {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const { itemCount, toggleDrawer } = useCart();
   const { wishlistCount } = useWishlist();
+  const chatThreadsQuery = useChatThreadsQuery();
+  const unreadMessagesCount = (chatThreadsQuery.data || []).reduce(
+    (sum, t) => sum + (t.unreadByBuyer || 0),
+    0,
+  );
 
   const toggleNavDrawer = useCallback(() => {
     setNavDrawerOpen((prev) => !prev);
@@ -126,6 +133,20 @@ export default function NavBar() {
                 </span>
               </Link>
             )}
+
+            {/* Messages Inbox */}
+            <Link
+              to="/messages"
+              aria-label={`Open messages (${unreadMessagesCount} unread)`}
+              className="relative rounded-full p-2 text-gray-700 transition duration-300 hover:bg-gray-100 hover:text-rabbit-red"
+            >
+              <HiOutlineChatBubbleLeftRight className="h-6 w-6" />
+              {unreadMessagesCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-emerald-700 px-1 text-[10px] font-bold text-white shadow">
+                  {unreadMessagesCount > 99 ? "99+" : unreadMessagesCount}
+                </span>
+              )}
+            </Link>
 
             {/* Wishlist */}
             <Link

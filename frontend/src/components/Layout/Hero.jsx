@@ -1,7 +1,9 @@
 import heroImage from "../../assets/images/hero1.webp";
 import { Link } from "react-router-dom";
+import { useMarketplace } from "../../context/marketplaceContext";
 
 export default function Hero() {
+  const { t } = useMarketplace();
   return (
     <section className="relative h-[80vh] w-full overflow-hidden lg:h-screen">
       {/* Background Image with subtle zoom effect on load */}
@@ -21,7 +23,7 @@ export default function Hero() {
             {/* Animated Badge */}
             <span className="mb-6 inline-flex items-center rounded-full border border-orange-500/30 bg-orange-500/10 px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-orange-400 backdrop-blur-md animate-fade-in">
               <span className="mr-2 h-2 w-2 rounded-full bg-orange-500 animate-pulse" />
-              Summer Collection 2026
+              {t("hero.tagline")}
             </span>
 
             {/* Typography with Orange Accent */}
@@ -38,14 +40,14 @@ export default function Hero() {
             {/* Buttons */}
             <div className="mt-10 flex flex-wrap items-center gap-5">
               <Link
-                to="/shop"
+                to="/collections/all"
                 className="group relative overflow-hidden rounded-full bg-orange-500 px-10 py-4 text-sm font-bold uppercase tracking-widest text-white transition-all hover:bg-orange-600 hover:shadow-[0_0_20px_rgba(249,115,22,0.4)]"
               >
-                Shop Now
+                {t("hero.shopNow")}
               </Link>
 
               <Link
-                to="/collections"
+                to="/collections/smartphones"
                 className="rounded-full border border-white/20 bg-white/5 px-10 py-4 text-sm font-bold uppercase tracking-widest text-white backdrop-blur-sm transition-all hover:border-white hover:bg-white hover:text-black"
               >
                 Explore

@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { AppLocale, TextDirection } from "../i18n/translations.ts";
 import type { CurrencyCode, Listing } from "../types/listing.ts";
 
 export interface MarketplaceContextValue {
@@ -9,6 +10,19 @@ export interface MarketplaceContextValue {
     amount: number,
     sourceCurrency?: CurrencyCode,
   ) => string;
+  formatDate: (date: Date | string) => string;
+  locale: AppLocale;
+  localeDir: TextDirection;
+  setLocale: (locale: AppLocale) => void;
+  t: (key: string, vars?: Record<string, string | number>) => string;
+  dataSaver: boolean;
+  setDataSaver: (enabled: boolean) => void;
+  toggleDataSaver: () => void;
+  optimizeMediaUrl: (url: string | undefined) => string;
+  isOnline: boolean;
+  offlineDraftsCount: number;
+  refreshOfflineDraftsCount: () => void;
+  syncOfflineDraftsNow: () => Promise<number>;
   selectedLocation: string;
   setSelectedLocation: (slug: string) => void;
   compareIds: string[];

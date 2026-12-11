@@ -4,6 +4,7 @@ import {
   HiOutlineBolt,
   HiOutlineBuildingStorefront,
   HiOutlineCalendarDays,
+  HiOutlineChatBubbleLeftRight,
   HiOutlineCheckBadge,
   HiOutlineClipboardDocumentList,
   HiOutlineEye,
@@ -12,6 +13,7 @@ import {
 } from "react-icons/hi2";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
+import ListingChatDrawer from "../../components/Chat/ListingChatDrawer.tsx";
 import BoostListingModal from "../../components/Seller/BoostListingModal.tsx";
 import SellerUpgradeModal from "../../components/Seller/SellerUpgradeModal.tsx";
 import { useAuth } from "../../context/authContext.ts";
@@ -20,6 +22,10 @@ import {
   FREE_PLAN_ACTIVE_LIMIT,
   isBoostCurrentlyActive,
 } from "../../data/monetization.ts";
+import {
+  useChatMutations,
+  useChatThreadsQuery,
+} from "../../hooks/queries/useChatQueries.ts";
 import { useListingMutations } from "../../hooks/queries/useListingsQueries.ts";
 import { useMonetizationMutations } from "../../hooks/queries/useMonetizationQueries.ts";
 import {
@@ -88,6 +94,10 @@ export default function SellerDashboardPage() {
   const [upgradeHitCap, setUpgradeHitCap] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [withdrawNote, setWithdrawNote] = useState("");
+  const [sellerChatThreadId, setSellerChatThreadId] = useState<string | null>(
+    null,
+  );
+  const { openThreadMutation } = useChatMutations();
 
   const activeTargetIdOrSlug =
     selectedStoreSlug ||
@@ -99,6 +109,9 @@ export default function SellerDashboardPage() {
     activeTargetIdOrSlug || undefined,
   );
   const data = dashboardQuery.data;
+  const sellerThreadsQuery = useChatThreadsQuery(
+    data?.seller?._id ? { sellerId: data.seller._id } : {},
+  );
 
   const filteredListings = useMemo(() => {
     const items = data?.listings || [];
@@ -344,6 +357,9 @@ export default function SellerDashboardPage() {
               <span className="text-sm font-medium text-slate-400">
                 live / {metrics.draftCount} draft
               </span>
+            </p>
+            <p className="mt-1 text-xs text-amber-700">
+              {data.activeBoosts?.length || 0} promoted boost campaign(s) live
             </p>
           </div>
 
@@ -610,16 +626,57 @@ export default function SellerDashboardPage() {
         {/* TAB 3: Offers & Contacts */}
         {activeTab === "offers" && (
           <div className="space-y-4 rounded-3xl border border-gray-200 bg-white p-6">
-            <h2 className="text-lg font-bold text-slate-900">
-              Buyer Offers & Direct Inquiries
-            </h2>
-            {offers.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold text-slate-900">
+                Buyer Offers & Negotiation Threads
+              </h2>
+              <Link
+                to="/messages"
+                className="text-xs font-bold text-blue-700 hover:underline"
+              >
+                Open Full Messages Inbox →
+              </Link>
+            </div>
+            {(sellerThreadsQuery.data || []).length === 0 && offers.length === 0 ? (
               <p className="py-10 text-center text-sm text-slate-500">
                 No direct offers received yet. Buyers submit offers on your
                 classified listings.
               </p>
             ) : (
               <div className="divide-y divide-gray-100">
+                {(sellerThreadsQuery.data || [])
+                  .filter((t) => t.sellerId === seller._id)
+                  .map((thread) => (
+                    <div
+                      key={thread._id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
+                    >
+                      <div>
+                        <p className="font-bold text-slate-900">
+                          {thread.listingName} ·{" "}
+                          <span className="font-normal text-slate-600">
+                            with {thread.buyerName}
+                          </span>
+                        </p>
+                        <p className="mt-0.5 text-slate-600">
+                          {thread.lastMessagePreview}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold uppercase text-amber-800">
+                          {thread.status.replace("_", " ")}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSellerChatThreadId(thread._id)}
+                          className="inline-flex items-center gap-1 rounded-xl bg-black px-3 py-1.5 font-bold text-white hover:bg-gray-800"
+                        >
+                          <HiOutlineChatBubbleLeftRight className="h-3.5 w-3.5" />
+                          Respond in Chat
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 {offers.map((offer) => (
                   <div
                     key={offer._id}
@@ -641,9 +698,21 @@ export default function SellerDashboardPage() {
                         </p>
                       )}
                     </div>
-                    <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold uppercase text-amber-800">
-                      {offer.status}
-                    </span>
+                    <button
+                      type="button"
+                      disabled={openThreadMutation.isPending}
+                      onClick={async () => {
+                        const thread = await openThreadMutation.mutateAsync({
+                          listingId: offer.listingId,
+                          buyerName: offer.buyerName,
+                          buyerEmail: offer.buyerEmail,
+                        });
+                        setSellerChatThreadId(thread._id);
+                      }}
+                      className="rounded-xl border border-gray-300 px-3 py-1.5 text-xs font-bold text-slate-800 hover:border-black"
+                    >
+                      Open Offer Thread
+                    </button>
                   </div>
                 ))}
               </div>
@@ -891,6 +960,13 @@ export default function SellerDashboardPage() {
         limit={activeLimit ?? FREE_PLAN_ACTIVE_LIMIT}
         hitCapReason={upgradeHitCap}
         onClose={() => setUpgradeModalOpen(false)}
+      />
+
+      <ListingChatDrawer
+        threadId={sellerChatThreadId}
+        initialRole="seller"
+        isOpen={Boolean(sellerChatThreadId)}
+        onClose={() => setSellerChatThreadId(null)}
       />
     </div>
   );

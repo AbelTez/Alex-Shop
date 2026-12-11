@@ -21,6 +21,8 @@ export const API_STORAGE_KEYS = {
   COUPONS: "rabbit_api_coupons_v1",
   REVIEWS: "rabbit_api_reviews_v1",
   OFFERS: "rabbit_api_offers_v1",
+  CHAT_THREADS: "rabbit_api_chat_threads_v1",
+  LISTING_REPORTS: "rabbit_api_listing_reports_v1",
   BOOKINGS: "rabbit_api_bookings_v1",
   NEWSLETTER: "rabbit_api_newsletter_v1",
   CONTACT_MESSAGES: "rabbit_api_contact_messages_v1",

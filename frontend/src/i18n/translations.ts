@@ -1,0 +1,94 @@
+export type AppLocale = "en" | "am";
+export type TextDirection = "ltr" | "rtl";
+
+/** RTL-ready architecture map for future RTL locales alongside EN/AM. */
+const RTL_LOCALES = new Set<string>(["ar", "he", "ur"]);
+
+export function getLocaleDirection(locale: AppLocale | string): TextDirection {
+  return RTL_LOCALES.has(locale) ? "rtl" : "ltr";
+}
+
+export const TRANSLATIONS: Record<AppLocale, Record<string, string>> = {
+  en: {
+    "nav.all": "All",
+    "nav.men": "Men",
+    "nav.women": "Women",
+    "nav.phones": "Phones",
+    "nav.cars": "Cars",
+    "nav.plumbing": "Plumbing",
+    "nav.sell": "Sell",
+    "nav.signIn": "Sign In",
+    "nav.admin": "Admin",
+    "nav.messages": "Messages",
+    "nav.wishlist": "Wishlist",
+    "nav.cart": "Cart",
+    "bar.locationLabel": "Location filter",
+    "bar.sellerHub": "Seller Hub",
+    "bar.dataSaver": "Data Saver",
+    "bar.dataSaverOn": "Data Saver On",
+    "bar.offline": "Offline Mode",
+    "bar.queuedDrafts": "{count} draft(s) queued",
+    "bar.syncNow": "Sync Now",
+    "a11y.skipToMain": "Skip to main content",
+    "checkout.title": "Checkout",
+    "checkout.paymentHeading": "Payment",
+    "checkout.encrypted": "Encrypted checkout",
+    "checkout.placeOrder": "Place Order",
+    "checkout.payAgreedPrice": "Pay Agreed Price in Escrow",
+    "trust.verifiedSeller": "Verified Seller",
+    "trust.legendBtn": "What badges guarantee",
+    "trust.reportListing": "Report listing",
+    "trust.messageSeller": "Message Seller",
+    "escrow.title": "Rabbit Escrow Protection",
+    "hero.tagline": "Addis Ababa to Worldwide · Three Flows",
+    "hero.shopNow": "Shop Now",
+  },
+  am: {
+    "nav.all": "ሁሉም",
+    "nav.men": "ወንዶች",
+    "nav.women": "ሴቶች",
+    "nav.phones": "ስልኮች",
+    "nav.cars": "መኪናዎች",
+    "nav.plumbing": "ቧንቧ",
+    "nav.sell": "ሽጥ",
+    "nav.signIn": "ግባ",
+    "nav.admin": "አስተዳዳሪ",
+    "nav.messages": "መልዕክቶች",
+    "nav.wishlist": "ተወዳጆች",
+    "nav.cart": "ጋሪ",
+    "bar.locationLabel": "የቦታ ማጣሪያ",
+    "bar.sellerHub": "የሻጭ ማዕከል",
+    "bar.dataSaver": "ዳታ ቆጣቢ",
+    "bar.dataSaverOn": "ዳታ ቆጣቢ በርቷል",
+    "bar.offline": "ከመስመር ውጭ",
+    "bar.queuedDrafts": "{count} ረቂቅ ተይዟል",
+    "bar.syncNow": "አሁን አስምር",
+    "a11y.skipToMain": "ወደ ዋናው ይዘት እለፍ",
+    "checkout.title": "ክፍያ ማጠናቀቂያ",
+    "checkout.paymentHeading": "የክፍያ ዘዴ",
+    "checkout.encrypted": "የተጠበቀ ክፍያ",
+    "checkout.placeOrder": "ትዕዛዝ አስገባ",
+    "checkout.payAgreedPrice": "የተስማማውን ዋጋ በኤስክሮ ክፈል",
+    "trust.verifiedSeller": "የተረጋገጠ ሻጭ",
+    "trust.legendBtn": "ባጆች ምን ያረጋግጣሉ",
+    "trust.reportListing": "ማስታወቂያ ሪፖርት አድርግ",
+    "trust.messageSeller": "ለሻጭ መልዕክት ላክ",
+    "escrow.title": "የራቢት ኤስክሮ ጥበቃ",
+    "hero.tagline": "ከአዲስ አበባ እስከ ዓለም ዙሪያ",
+    "hero.shopNow": "አሁን ይገበያዩ",
+  },
+};
+
+export function translate(
+  locale: AppLocale,
+  key: string,
+  vars?: Record<string, string | number>,
+): string {
+  const raw =
+    TRANSLATIONS[locale]?.[key] ?? TRANSLATIONS.en[key] ?? key;
+  if (!vars) return raw;
+  return Object.entries(vars).reduce(
+    (acc, [k, v]) => acc.replace(new RegExp(`\\{${k}\\}`, "g"), String(v)),
+    raw,
+  );
+}

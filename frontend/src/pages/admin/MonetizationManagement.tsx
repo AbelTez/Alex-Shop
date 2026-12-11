@@ -85,6 +85,11 @@ export default function MonetizationManagement() {
         categoryId: rule.categoryId,
         rate: Number((pct / 100).toFixed(4)),
       });
+      setDraftRates((prev) => {
+        const next = { ...prev };
+        delete next[rule.categoryId];
+        return next;
+      });
       toast.success(`Updated ${rule.categoryName} take-rate to ${pct}%.`);
     } catch (err) {
       toast.error((err as Error).message || "Could not update rate.");

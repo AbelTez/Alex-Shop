@@ -1,12 +1,15 @@
 import { http, HttpResponse } from "msw";
 import { API_STORAGE_KEYS } from "../../api/client.ts";
+import { buildInitialEscrowRecord } from "../../data/chatSeeds.ts";
 import { SEED_LISTINGS } from "../../data/listings.ts";
+import type { ChatThread, EscrowRecord } from "../../types/chat.ts";
 import { isBuyNowListing, type Listing } from "../../types/listing.ts";
 import type { VendorSubOrder } from "../../types/seller.ts";
 import {
   buildPersistedSubOrders,
   splitCheckoutBySeller,
 } from "../../utils/checkoutHelpers.ts";
+import { CURRENT_TAB_ID, publishChatEvent } from "../../utils/chatTransport.ts";
 import { getVariants } from "../../utils/listingHelpers.ts";
 import {
   applyMockDelay,
@@ -14,6 +17,7 @@ import {
   readMockStore,
   writeMockStore,
 } from "../storage.ts";
+import { loadChatThreads, saveChatThreads } from "./chatHandlers.ts";
 import { loadCommissionRulesMap } from "./monetizationStore.ts";
 
 export interface OrderLineItem {
@@ -57,6 +61,13 @@ export interface OrderRecord {
   orderItems: OrderLineItem[];
   subOrders?: VendorSubOrder[];
   totalPlatformCommission?: number;
+  escrow?: EscrowRecord;
+  acceptedOffer?: {
+    threadId: string;
+    offerId: string;
+    listingId: string;
+    agreedPriceUsd: number;
+  };
   subtotal: number;
   discount: number;
   shippingCost: number;
@@ -117,6 +128,30 @@ export const SEED_ORDERS: OrderRecord[] = [
     totalPrice: 129.6,
     refundedAmount: 0,
     returnRequest: null,
+    escrow: {
+      status: "released",
+      heldAmount: 129.6,
+      currency: "USD",
+      heldAt: "2026-11-26T14:21:00.000Z",
+      autoReleaseAt: "2026-12-03T14:21:00.000Z",
+      releasedAt: "2026-12-01T11:05:00.000Z",
+      timeline: [
+        {
+          id: "esc-seed-100241-hold",
+          timestamp: "2026-11-26T14:21:00.000Z",
+          status: "held",
+          actor: "Rabbit Escrow",
+          note: "Payment captured and held in escrow awaiting delivery.",
+        },
+        {
+          id: "esc-seed-100241-rel",
+          timestamp: "2026-12-01T11:05:00.000Z",
+          status: "released",
+          actor: "Guest Shopper",
+          note: "Delivery confirmed — escrow funds released to Rabbit Flagship.",
+        },
+      ],
+    },
   },
   {
     _id: "ORD-100242",
@@ -159,6 +194,22 @@ export const SEED_ORDERS: OrderRecord[] = [
     totalPrice: 117.6,
     refundedAmount: 0,
     returnRequest: null,
+    escrow: {
+      status: "held",
+      heldAmount: 117.6,
+      currency: "USD",
+      heldAt: "2026-12-06T09:16:00.000Z",
+      autoReleaseAt: "2026-12-13T09:16:00.000Z",
+      timeline: [
+        {
+          id: "esc-seed-100242-hold",
+          timestamp: "2026-12-06T09:16:00.000Z",
+          status: "held",
+          actor: "Rabbit Escrow",
+          note: "Payment held in escrow while shipment TRK-77310482 is in transit.",
+        },
+      ],
+    },
   },
 ];
 
@@ -263,6 +314,42 @@ export const ordersHandlers = [
     );
     const newLogs: Array<Record<string, unknown>> = [];
 
+    const acceptedOfferRef = payload.acceptedOffer;
+    let verifiedOfferThreads: ChatThread[] | null = null;
+    if (acceptedOfferRef?.threadId && acceptedOfferRef?.offerId) {
+      verifiedOfferThreads = loadChatThreads();
+      const targetThread = verifiedOfferThreads.find(
+        (t) => t._id === acceptedOfferRef.threadId,
+      );
+      const targetMsg = targetThread?.messages.find(
+        (m) => m.offer?.offerId === acceptedOfferRef.offerId,
+      );
+      if (!targetThread || !targetMsg?.offer) {
+        return HttpResponse.json(
+          { message: "Accepted offer was not found.", code: "OFFER_NOT_FOUND" },
+          { status: 404 },
+        );
+      }
+      if (targetMsg.offer.status === "paid" || targetThread.linkedOrderId) {
+        return HttpResponse.json(
+          {
+            message: "This agreed offer has already been paid.",
+            code: "OFFER_ALREADY_PAID",
+          },
+          { status: 409 },
+        );
+      }
+      if (targetMsg.offer.status !== "accepted") {
+        return HttpResponse.json(
+          {
+            message: "Offer must be accepted by seller before checkout.",
+            code: "INVALID_OFFER_STATE",
+          },
+          { status: 409 },
+        );
+      }
+    }
+
     for (const item of payload.orderItems) {
       const pIdx = updatedListings.findIndex((p) => p._id === item.productId);
       if (pIdx === -1 || updatedListings[pIdx].status !== "published") {
@@ -276,18 +363,29 @@ export const ordersHandlers = [
       }
 
       const listing = updatedListings[pIdx];
+      const isAgreedOfferItem =
+        Boolean(acceptedOfferRef) &&
+        acceptedOfferRef?.listingId === listing._id;
+
       if (!isBuyNowListing(listing)) {
-        return HttpResponse.json(
-          {
-            message: `${item.name} is not eligible for cart checkout`,
-            code: "VALIDATION_ERROR",
-          },
-          { status: 400 },
-        );
+        if (!isAgreedOfferItem) {
+          return HttpResponse.json(
+            {
+              message: `${item.name} is not eligible for cart checkout`,
+              code: "VALIDATION_ERROR",
+            },
+            { status: 400 },
+          );
+        }
+        continue;
       }
 
       const variants = [...getVariants(listing)];
       const vIdx = variants.findIndex((v) => v.sku === item.sku);
+      if (vIdx === -1 && isAgreedOfferItem && variants.length > 0) {
+        // Fallback to first available variant for agreed offer item on buy_now listing
+        continue;
+      }
       if (vIdx === -1) {
         return HttpResponse.json(
           { message: `Variant ${item.sku} not found`, code: "VARIANT_NOT_FOUND" },
@@ -399,13 +497,25 @@ export const ordersHandlers = [
         .toFixed(2),
     );
 
+    const nowIso = new Date().toISOString();
+    const escrowAmount = Number(payload.totalPrice || 0);
+    const escrow = buildInitialEscrowRecord(
+      escrowAmount,
+      "Rabbit Escrow",
+      acceptedOfferRef
+        ? `Agreed-offer payment ($${escrowAmount.toFixed(2)}) locked in escrow pending handoff confirmation.`
+        : `Order payment ($${escrowAmount.toFixed(2)}) held in escrow until delivery confirmation.`,
+      nowIso,
+    );
+
     const newOrder: OrderRecord = {
       ...(payload as OrderRecord),
       _id: orderId,
       orderItems: enrichedItems,
       subOrders,
       totalPlatformCommission,
-      createdAt: new Date().toISOString(),
+      escrow,
+      createdAt: nowIso,
       status: payload.status || "Processing",
       isDelivered: false,
       refundedAmount: 0,
@@ -419,6 +529,55 @@ export const ordersHandlers = [
       [...newLogs, ...logs].slice(0, 200),
     );
     saveOrders([newOrder, ...orders]);
+
+    if (acceptedOfferRef && verifiedOfferThreads) {
+      const tIdx = verifiedOfferThreads.findIndex(
+        (t) => t._id === acceptedOfferRef.threadId,
+      );
+      if (tIdx !== -1) {
+        const t = verifiedOfferThreads[tIdx];
+        const nextMessages = t.messages.map((msg) =>
+          msg.offer?.offerId === acceptedOfferRef.offerId
+            ? {
+                ...msg,
+                offer: {
+                  ...msg.offer,
+                  status: "paid" as const,
+                  orderId,
+                },
+              }
+            : msg,
+        );
+        nextMessages.push({
+          _id: `msg-paid-${Date.now()}`,
+          threadId: t._id,
+          senderRole: "system",
+          senderName: "Rabbit Escrow Desk",
+          kind: "system_notice",
+          text: `Escrow funded via Managed Checkout (Order #${orderId}). Funds are held safely until handoff.`,
+          readByBuyer: true,
+          readBySeller: false,
+          createdAt: nowIso,
+        });
+        const nextThreads = [...verifiedOfferThreads];
+        nextThreads[tIdx] = {
+          ...t,
+          status: "paid",
+          linkedOrderId: orderId,
+          unreadBySeller: t.unreadBySeller + 1,
+          lastMessagePreview: `Paid via Escrow · #${orderId}`,
+          lastMessageAt: nowIso,
+          messages: nextMessages,
+        };
+        saveChatThreads(nextThreads);
+        publishChatEvent({
+          type: "thread_updated",
+          threadId: t._id,
+          senderTabId: CURRENT_TAB_ID,
+          timestamp: nowIso,
+        });
+      }
+    }
 
     return HttpResponse.json(newOrder, { status: 201 });
   }),
@@ -665,4 +824,183 @@ export const ordersHandlers = [
       return HttpResponse.json(updated);
     },
   ),
+
+  http.post("/api/orders/:id/escrow", async ({ params, request }) => {
+    await applyMockDelay(request);
+    const body = (await request.json()) as {
+      action?: "release" | "dispute" | "refund";
+      reason?: string;
+      actorName?: string;
+    };
+
+    const orders = loadOrders();
+    const idx = orders.findIndex((item) => item._id === params.id);
+    if (idx === -1) {
+      return HttpResponse.json(
+        { message: "Order not found", code: "ORDER_NOT_FOUND" },
+        { status: 404 },
+      );
+    }
+
+    const order = orders[idx];
+    const currentEscrow =
+      order.escrow ||
+      buildInitialEscrowRecord(
+        order.totalPrice,
+        "Rabbit Escrow",
+        "Initial escrow hold initialized.",
+        order.createdAt,
+      );
+
+    const action = body.action || "release";
+    const actor = body.actorName?.trim() || "Buyer";
+    const nowIso = new Date().toISOString();
+
+    if (action === "release") {
+      if (
+        currentEscrow.status !== "held" &&
+        currentEscrow.status !== "disputed"
+      ) {
+        return HttpResponse.json(
+          {
+            message: `Escrow cannot be released from "${currentEscrow.status}" state.`,
+            code: "INVALID_ESCROW_STATE",
+          },
+          { status: 409 },
+        );
+      }
+
+      const nextEscrow: EscrowRecord = {
+        ...currentEscrow,
+        status: "released",
+        releasedAt: nowIso,
+        timeline: [
+          ...currentEscrow.timeline,
+          {
+            id: `esc-${Date.now()}-rel`,
+            timestamp: nowIso,
+            status: "released",
+            actor,
+            note:
+              body.reason?.trim() ||
+              "Buyer confirmed receipt/handoff — funds released to merchant.",
+          },
+        ],
+      };
+
+      const nextSubs = order.subOrders?.map((sub) => ({
+        ...sub,
+        status: "Delivered",
+      }));
+
+      const updated: OrderRecord = {
+        ...order,
+        status: "Delivered",
+        isDelivered: true,
+        deliveredAt: order.deliveredAt || nowIso,
+        subOrders: nextSubs,
+        escrow: nextEscrow,
+      };
+      const next = [...orders];
+      next[idx] = updated;
+      saveOrders(next);
+      return HttpResponse.json(updated);
+    }
+
+    if (action === "dispute") {
+      if (currentEscrow.status !== "held") {
+        return HttpResponse.json(
+          {
+            message: "Only held escrow funds can be disputed.",
+            code: "INVALID_ESCROW_STATE",
+          },
+          { status: 409 },
+        );
+      }
+      const reason = String(body.reason || "").trim();
+      if (!reason) {
+        return HttpResponse.json(
+          {
+            message: "Provide a clear reason to open an escrow dispute.",
+            code: "VALIDATION_ERROR",
+          },
+          { status: 400 },
+        );
+      }
+
+      const nextEscrow: EscrowRecord = {
+        ...currentEscrow,
+        status: "disputed",
+        disputeReason: reason,
+        timeline: [
+          ...currentEscrow.timeline,
+          {
+            id: `esc-${Date.now()}-disp`,
+            timestamp: nowIso,
+            status: "disputed",
+            actor,
+            note: `Dispute opened: ${reason}`,
+          },
+        ],
+      };
+
+      const updated: OrderRecord = {
+        ...order,
+        escrow: nextEscrow,
+      };
+      const next = [...orders];
+      next[idx] = updated;
+      saveOrders(next);
+      return HttpResponse.json(updated);
+    }
+
+    // refund
+    if (
+      currentEscrow.status !== "held" &&
+      currentEscrow.status !== "disputed"
+    ) {
+      return HttpResponse.json(
+        {
+          message: `Cannot issue escrow refund from "${currentEscrow.status}" state.`,
+          code: "INVALID_ESCROW_STATE",
+        },
+        { status: 409 },
+      );
+    }
+
+    const nextEscrow: EscrowRecord = {
+      ...currentEscrow,
+      status: "refunded",
+      refundedAt: nowIso,
+      timeline: [
+        ...currentEscrow.timeline,
+        {
+          id: `esc-${Date.now()}-ref`,
+          timestamp: nowIso,
+          status: "refunded",
+          actor,
+          note:
+            body.reason?.trim() ||
+            "Full refund issued back to buyer from Rabbit Escrow.",
+        },
+      ],
+    };
+
+    const nextSubs = order.subOrders?.map((sub) => ({
+      ...sub,
+      status: "Refunded",
+    }));
+
+    const updated: OrderRecord = {
+      ...order,
+      status: "Refunded",
+      refundedAmount: Number(order.totalPrice || 0),
+      subOrders: nextSubs,
+      escrow: nextEscrow,
+    };
+    const next = [...orders];
+    next[idx] = updated;
+    saveOrders(next);
+    return HttpResponse.json(updated);
+  }),
 ];

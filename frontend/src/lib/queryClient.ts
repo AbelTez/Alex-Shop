@@ -44,6 +44,12 @@ export const queryKeys = {
   moderation: {
     all: ["moderation"] as const,
     queue: ["moderation", "queue"] as const,
+    reports: ["moderation", "reports"] as const,
+  },
+  chat: {
+    all: ["chat"] as const,
+    threads: ["chat", "threads"] as const,
+    thread: (threadId: string) => ["chat", "thread", threadId] as const,
   },
 };
 
@@ -82,7 +88,9 @@ const STORAGE_KEY_INVALIDATIONS: Readonly<
   [API_STORAGE_KEYS.MODERATION_AUDIT]: [["moderation"], queryKeys.listings.all],
   [API_STORAGE_KEYS.COUPONS]: [queryKeys.coupons.all],
   [API_STORAGE_KEYS.REVIEWS]: [["reviews"], queryKeys.listings.all],
-  [API_STORAGE_KEYS.OFFERS]: [["offers"]],
+  [API_STORAGE_KEYS.OFFERS]: [["offers"], ["chat"]],
+  [API_STORAGE_KEYS.CHAT_THREADS]: [["chat"], ["offers"], ["sellers"]],
+  [API_STORAGE_KEYS.LISTING_REPORTS]: [["moderation"]],
   [API_STORAGE_KEYS.BOOKINGS]: [["bookings"]],
   [API_STORAGE_KEYS.RESTOCK_ALERTS]: [["restock-alert"]],
 };

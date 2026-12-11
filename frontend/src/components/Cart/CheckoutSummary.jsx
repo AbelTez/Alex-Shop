@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { useCart } from "../../context/cartContext";
 import { useMarketplace } from "../../context/marketplaceContext";
 
-export default function CheckoutSummary({ summary, country }) {
+export default function CheckoutSummary({ summary, country, overrideItems = null }) {
   const {
     items,
     appliedCoupon,
@@ -14,6 +14,8 @@ export default function CheckoutSummary({ summary, country }) {
     removeCoupon,
     removeItem,
   } = useCart();
+  const displayItems = overrideItems || items;
+  const isAgreedOfferCheckout = Boolean(overrideItems);
   const { formatPrice } = useMarketplace();
 
   const [promoInput, setPromoInput] = useState("");
@@ -41,7 +43,7 @@ export default function CheckoutSummary({ summary, country }) {
       </div>
 
       <div className="mt-4 divide-y divide-gray-200 border-t border-gray-200">
-        {items.map((product) => (
+        {displayItems.map((product) => (
           <div
             key={product.sku}
             className={`flex items-start justify-between gap-3 py-4 ${
@@ -132,8 +134,9 @@ export default function CheckoutSummary({ summary, country }) {
         </div>
       )}
 
-      {/* Promo Code */}
-      <div className="my-4 border-y border-gray-200 py-4">
+      {/* Promo Code (hidden for pre-negotiated offer deals) */}
+      {!isAgreedOfferCheckout && (
+        <div className="my-4 border-y border-gray-200 py-4">
         {appliedCoupon ? (
           <div
             className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${
@@ -184,7 +187,8 @@ export default function CheckoutSummary({ summary, country }) {
             {couponError}
           </p>
         )}
-      </div>
+        </div>
+      )}
 
       {/* Pricing Breakdown */}
       <div className="space-y-2 text-sm text-gray-700">

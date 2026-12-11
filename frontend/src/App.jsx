@@ -47,6 +47,7 @@ const Terms = lazy(() => import("./pages/Terms"));
 
 const BecomeSellerPage = lazy(() => import("./pages/BecomeSellerPage"));
 const StorefrontPage = lazy(() => import("./pages/StorefrontPage"));
+const MessagesInboxPage = lazy(() => import("./pages/MessagesInboxPage"));
 const SellerDashboardPage = lazy(() =>
   import("./pages/seller/SellerDashboardPage"),
 );
@@ -126,6 +127,11 @@ function App() {
                           element={<OrderConfirmationPage />}
                         />
                         <Route path="store/:slug" element={<StorefrontPage />} />
+                        <Route path="messages" element={<MessagesInboxPage />} />
+                        <Route
+                          path="messages/:threadId"
+                          element={<MessagesInboxPage />}
+                        />
                         <Route
                           path="become-seller"
                           element={<BecomeSellerPage />}

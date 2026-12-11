@@ -9,6 +9,26 @@
   background-color: var(--color-surface-canvas);
 }
 
+html[lang="am"] body {
+  font-family: var(--font-ethiopic);
+  line-height: 1.68;
+}
+
+html[data-data-saver="true"] img {
+  image-rendering: auto;
+}
+
+html[data-data-saver="true"] * {
+  transition-duration: 1ms !important;
+  animation-duration: 1ms !important;
+}
+
+/* WCAG 2.2 AA accessible focus ring across interactive controls */
+:focus-visible {
+  outline: 2px solid var(--color-brand-ink);
+  outline-offset: 2px;
+}
+
 @theme {
   --color-rabbit-red: #ea2e0e;
   --color-brand-primary: #ea2e0e;

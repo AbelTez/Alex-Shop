@@ -78,11 +78,32 @@ export function useOrderMutations() {
     },
   });
 
+  const transitionEscrowMutation = useMutation({
+    mutationFn: ({
+      orderId,
+      action,
+      reason,
+      actorName,
+    }: {
+      orderId: string;
+      action: "release" | "dispute" | "refund";
+      reason?: string;
+      actorName?: string;
+    }) =>
+      ordersApi.transitionOrderEscrow(orderId, { action, reason, actorName }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.orders.all });
+      void queryClient.invalidateQueries({ queryKey: ["sellers"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.monetization.all });
+    },
+  });
+
   return {
     placeOrderMutation,
     updateOrderStatusMutation,
     cancelOrderMutation,
     requestReturnMutation,
     issueRefundMutation,
+    transitionEscrowMutation,
   };
 }

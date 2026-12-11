@@ -10,7 +10,10 @@ import {
   getAttributesForCategory,
   validateAttributesForCategory,
 } from "../../data/attributeRegistry.ts";
-import { FREE_PLAN_ACTIVE_LIMIT } from "../../data/monetization.ts";
+import {
+  FREE_PLAN_ACTIVE_LIMIT,
+  resolveCommissionRate,
+} from "../../data/monetization.ts";
 import { getLocationOption, MARKETPLACE_LOCATIONS } from "../../data/locations.ts";
 import {
   CATEGORY_TAXONOMY,
@@ -1016,6 +1019,14 @@ function WizardForm({
                   </div>
                 </div>
               )}
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
+                <span className="font-bold text-slate-900">
+                  Category Take-Rate ({activeCategoryNode.name}):{" "}
+                  {Math.round(resolveCommissionRate(activeCategoryNode.id) * 100)}%
+                </span>{" "}
+                applied on managed checkout & agreed-offer settlements. Drafts go to the Admin Moderation Queue.
+              </div>
             </div>
           )}
 
@@ -1047,7 +1058,7 @@ function WizardForm({
                     onClick={() => void handlePersistListing("draft")}
                     className="rounded-xl border border-gray-300 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-slate-800 hover:border-black disabled:opacity-50"
                   >
-                    Save Draft
+                    Save Draft (Moderation Queue)
                   </button>
                   <button
                     type="button"

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FaApplePay, FaLock, FaPaypal } from "react-icons/fa6";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "../../context/authContext";
 import { useCart } from "../../context/cartContext";
 import { useOrders } from "../../context/orderContext";
+import { useChatThreadByIdQuery } from "../../hooks/queries/useChatQueries";
 import {
   ADDRESS_SUGGESTIONS,
   calculateCheckoutShipping,
@@ -34,7 +35,13 @@ function formatCardNumber(value) {
     .trim();
 }
 
-function CheckoutForm({ user, isAuthenticated, saveAddress }) {
+function CheckoutForm({
+  user,
+  isAuthenticated,
+  saveAddress,
+  agreedOfferContext = null,
+  overrideItems = null,
+}) {
   const navigate = useNavigate();
   const location = useLocation();
   const {
@@ -47,6 +54,14 @@ function CheckoutForm({ user, isAuthenticated, saveAddress }) {
   } = useCart();
   const { placeOrder } = useOrders();
   const hasTrackedBeginCheckout = useRef(false);
+
+  const activeItems = overrideItems || items;
+  const effectiveItemCount = overrideItems ? overrideItems.length : itemCount;
+  const effectiveHasUnavailable = overrideItems ? false : hasUnavailableItems;
+  const effectiveFreeShipping = useMemo(() => {
+    if (!overrideItems) return isFreeShipping;
+    return overrideItems.reduce((sum, i) => sum + i.price * i.quantity, 0) >= 100;
+  }, [overrideItems, isFreeShipping]);
 
   const savedAddresses = user?.addresses || [];
   const defaultAddress =
@@ -90,29 +105,39 @@ function CheckoutForm({ user, isAuthenticated, saveAddress }) {
   const summary = useMemo(
     () =>
       calculateCheckoutSummary({
-        items,
-        appliedCoupon: appliedCoupon && itemCount > 0 ? appliedCoupon : null,
+        items: activeItems,
+        appliedCoupon:
+          !overrideItems && appliedCoupon && effectiveItemCount > 0
+            ? appliedCoupon
+            : null,
         shippingMethodId,
         country: shippingAddress.country,
       }),
-    [items, appliedCoupon, itemCount, shippingMethodId, shippingAddress.country],
+    [
+      activeItems,
+      overrideItems,
+      appliedCoupon,
+      effectiveItemCount,
+      shippingMethodId,
+      shippingAddress.country,
+    ],
   );
 
   // Fire begin_checkout once per visit, after the cart has actually loaded.
   useEffect(() => {
-    if (hasTrackedBeginCheckout.current || itemCount === 0) return;
+    if (hasTrackedBeginCheckout.current || effectiveItemCount === 0) return;
     hasTrackedBeginCheckout.current = true;
-    analytics.beginCheckout(items, summary.total);
-  }, [itemCount, items, summary.total]);
+    analytics.beginCheckout(activeItems, summary.total);
+  }, [effectiveItemCount, activeItems, summary.total]);
 
   const standardQuote = useMemo(
     () =>
       calculateCheckoutShipping({
         shippingMethodId: "standard",
         country: shippingAddress.country,
-        isFreeStandardShipping: isFreeShipping,
+        isFreeStandardShipping: effectiveFreeShipping,
       }),
-    [shippingAddress.country, isFreeShipping],
+    [shippingAddress.country, effectiveFreeShipping],
   );
 
   const expressQuote = useMemo(
@@ -120,9 +145,9 @@ function CheckoutForm({ user, isAuthenticated, saveAddress }) {
       calculateCheckoutShipping({
         shippingMethodId: "express",
         country: shippingAddress.country,
-        isFreeStandardShipping: isFreeShipping,
+        isFreeStandardShipping: effectiveFreeShipping,
       }),
-    [shippingAddress.country, isFreeShipping],
+    [shippingAddress.country, effectiveFreeShipping],
   );
 
   const addressSuggestions = useMemo(() => {
@@ -173,14 +198,14 @@ function CheckoutForm({ user, isAuthenticated, saveAddress }) {
     isPaid,
     paymentDetails = null,
   }) => {
-    if (hasUnavailableItems || itemCount === 0) {
+    if (effectiveHasUnavailable || effectiveItemCount === 0) {
       toast.error("Please remove unavailable items before checking out.");
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const billableItems = items.filter(
+      const billableItems = activeItems.filter(
         (item) => !item.isUnavailable && item.maxStock > 0,
       );
 
@@ -209,7 +234,9 @@ function CheckoutForm({ user, isAuthenticated, saveAddress }) {
         billingAddress: sameAsShipping
           ? { ...shippingAddress }
           : { ...billingAddress },
-        appliedCouponCode: summary.couponEligible ? appliedCoupon?.code : null,
+        appliedCouponCode:
+          !overrideItems && summary.couponEligible ? appliedCoupon?.code : null,
+        acceptedOffer: agreedOfferContext || undefined,
         orderItems: billableItems.map((item) => ({
           productId: item.productId,
           sku: item.sku,
@@ -233,8 +260,13 @@ function CheckoutForm({ user, isAuthenticated, saveAddress }) {
       };
 
       const createdOrder = await placeOrder(orderPayload);
-      analytics.purchase({ ...createdOrder, appliedCoupon });
-      clearCart();
+      analytics.purchase({
+        ...createdOrder,
+        appliedCoupon: overrideItems ? null : appliedCoupon,
+      });
+      if (!agreedOfferContext) {
+        clearCart();
+      }
       toast.success(`Order #${createdOrder._id} placed!`);
       navigate(`/order-confirmation/${createdOrder._id}`, {
         state: { order: createdOrder },
@@ -270,7 +302,7 @@ function CheckoutForm({ user, isAuthenticated, saveAddress }) {
   };
 
   const handleExpressCheckout = (providerName) => {
-    if (hasUnavailableItems || itemCount === 0) return;
+    if (effectiveHasUnavailable || effectiveItemCount === 0) return;
     if (!validateBaseCheckout()) {
       toast.error(
         "Complete your email & shipping address (or click Fill Demo Details) for Express Pay.",
@@ -286,7 +318,7 @@ function CheckoutForm({ user, isAuthenticated, saveAddress }) {
 
   const handlePlaceOrderSubmit = (event) => {
     event.preventDefault();
-    if (hasUnavailableItems || itemCount === 0) return;
+    if (effectiveHasUnavailable || effectiveItemCount === 0) return;
     if (!validateBaseCheckout()) {
       toast.error("Please check the highlighted contact and shipping fields.");
       return;
@@ -332,6 +364,23 @@ function CheckoutForm({ user, isAuthenticated, saveAddress }) {
     <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:px-8">
       {/* Left Form Column */}
       <div className="space-y-6 lg:col-span-7">
+        {agreedOfferContext && (
+          <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 text-xs text-emerald-950">
+            <p className="font-bold uppercase tracking-wider text-emerald-800">
+              Escrow Offer Handoff · Negotiated Deal Locked
+            </p>
+            <p className="mt-1 text-sm font-bold text-slate-900">
+              Paying agreed price of $
+              {Number(agreedOfferContext.agreedPriceUsd).toLocaleString()} (from{" "}
+              {agreedOfferContext.sellerName})
+            </p>
+            <p className="mt-1 opacity-85">
+              Payment is held safely in Rabbit Escrow until you confirm delivery
+              or local inspection.
+            </p>
+          </div>
+        )}
+
         {/* Express Pay Bar */}
         <section className="rounded-2xl border border-gray-200 bg-white p-5">
           <p className="mb-3 text-center text-xs font-semibold uppercase tracking-widest text-gray-500">
@@ -340,7 +389,7 @@ function CheckoutForm({ user, isAuthenticated, saveAddress }) {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <button
               type="button"
-              disabled={isSubmitting || hasUnavailableItems}
+              disabled={isSubmitting || effectiveHasUnavailable}
               onClick={() => handleExpressCheckout("Shop Pay Express")}
               className="flex items-center justify-center rounded-xl bg-[#5A31F4] px-4 py-3 text-sm font-bold text-white transition hover:opacity-90 disabled:opacity-50"
             >
@@ -1055,7 +1104,7 @@ function CheckoutForm({ user, isAuthenticated, saveAddress }) {
 
             {/* Submit Button */}
             <div className="mt-6">
-              {hasUnavailableItems ? (
+              {effectiveHasUnavailable ? (
                 <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs font-medium text-red-800">
                   Remove sold-out or unavailable items in your Order Summary
                   before placing your order.
@@ -1070,7 +1119,9 @@ function CheckoutForm({ user, isAuthenticated, saveAddress }) {
                     ? "Placing Order..."
                     : paymentMethod === "paypal"
                       ? `Continue to PayPal ($${summary.total.toFixed(2)})`
-                      : `Place Order ($${summary.total.toFixed(2)})`}
+                      : agreedOfferContext
+                        ? `Pay Agreed Price in Escrow ($${summary.total.toFixed(2)})`
+                        : `Place Order ($${summary.total.toFixed(2)})`}
                 </button>
               )}
             </div>
@@ -1083,6 +1134,7 @@ function CheckoutForm({ user, isAuthenticated, saveAddress }) {
         <CheckoutSummary
           summary={summary}
           country={shippingAddress.country}
+          overrideItems={overrideItems}
         />
       </div>
     </div>
@@ -1092,6 +1144,102 @@ function CheckoutForm({ user, isAuthenticated, saveAddress }) {
 export default function Checkout() {
   const { items } = useCart();
   const { user, isAuthenticated, saveAddress } = useAuth();
+  const [searchParams] = useSearchParams();
+  const offerThreadId = searchParams.get("threadId") || "";
+  const offerId = searchParams.get("offerId") || "";
+  const offerThreadQuery = useChatThreadByIdQuery(offerThreadId || undefined);
+
+  const isAgreedOfferFlow = Boolean(offerThreadId && offerId);
+
+  if (isAgreedOfferFlow && offerThreadQuery.isPending) {
+    return (
+      <div className="mx-auto max-w-4xl px-6 py-20 text-center text-sm text-gray-500">
+        Loading your agreed offer & Escrow checkout details...
+      </div>
+    );
+  }
+
+  const offerThread = offerThreadQuery.data;
+  const acceptedOfferMsg = offerThread?.messages?.find(
+    (m) => m.offer?.offerId === offerId && m.offer?.status === "accepted",
+  );
+
+  if (isAgreedOfferFlow && (!offerThread || !acceptedOfferMsg?.offer)) {
+    const alreadyPaid = offerThread?.linkedOrderId;
+    return (
+      <div className="mx-auto max-w-2xl px-6 py-20 text-center">
+        <h2 className="text-2xl font-bold text-gray-900">
+          {alreadyPaid
+            ? "Agreed offer already settled"
+            : "Accepted offer not ready for checkout"}
+        </h2>
+        <p className="mt-2 text-sm text-gray-500">
+          {alreadyPaid
+            ? `Escrow Order #${alreadyPaid} is already active for this deal.`
+            : "Ensure the seller has accepted your offer inside chat first."}
+        </p>
+        <div className="mt-6 flex justify-center gap-3">
+          {alreadyPaid && (
+            <Link
+              to={`/order/${alreadyPaid}`}
+              className="rounded-full bg-black px-6 py-2.5 text-sm font-semibold text-white"
+            >
+              View Escrow Order
+            </Link>
+          )}
+          <Link
+            to="/messages"
+            className="rounded-full border border-gray-300 px-6 py-2.5 text-sm font-semibold text-gray-800"
+          >
+            Back to Messages
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (isAgreedOfferFlow && offerThread && acceptedOfferMsg?.offer) {
+    const negotiatedPrice = acceptedOfferMsg.offer.amountUsd;
+    const negotiatedItems = [
+      {
+        sku: `AGREED-${offerId}`,
+        productId: offerThread.listingId,
+        slug: offerThread.listingSlug,
+        name: `${offerThread.listingName} (Agreed Offer)`,
+        brand: offerThread.sellerName,
+        sellerId: offerThread.sellerId,
+        sellerName: offerThread.sellerName,
+        sellerSlug: offerThread.sellerSlug,
+        categoryId: offerThread.listingCategoryId,
+        color: "Negotiated",
+        size: "Agreed Deal",
+        price: negotiatedPrice,
+        originalPrice: offerThread.listingPrice,
+        maxStock: 1,
+        image: offerThread.listingImage,
+        quantity: 1,
+        isUnavailable: false,
+        unavailableReason: "",
+      },
+    ];
+
+    return (
+      <CheckoutForm
+        key={`offer-${offerId}-${user?._id || "guest"}`}
+        user={user}
+        isAuthenticated={isAuthenticated}
+        saveAddress={saveAddress}
+        overrideItems={negotiatedItems}
+        agreedOfferContext={{
+          threadId: offerThread._id,
+          offerId,
+          listingId: offerThread.listingId,
+          agreedPriceUsd: negotiatedPrice,
+          sellerName: offerThread.sellerName,
+        }}
+      />
+    );
+  }
 
   if (items.length === 0) {
     return (

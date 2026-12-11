@@ -12,8 +12,10 @@ import {
   useInteractionMutations,
   useListingOffersQuery,
 } from "../../hooks/queries/useInteractionsQueries.ts";
+import { useChatMutations } from "../../hooks/queries/useChatQueries.ts";
 import type { ContactSellerListing } from "../../types/listing.ts";
 import { convertCurrencyAmount } from "../../utils/currencyHelpers.ts";
+import ListingChatDrawer from "../Chat/ListingChatDrawer.tsx";
 
 /**
  * Interactive direct-deal panel for `contact_seller` listings:
@@ -29,7 +31,9 @@ export default function ContactSellerPanel({
   const { submitOfferMutation, revealPhoneMutation } = useInteractionMutations(
     listing._id,
   );
+  const { openThreadMutation } = useChatMutations();
   const offersQuery = useListingOffersQuery(listing._id);
+  const [drawerThreadId, setDrawerThreadId] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<"offer" | "message">("offer");
   const suggestedBase = Math.round(listing.price * 0.95);
@@ -80,10 +84,24 @@ export default function ContactSellerPanel({
 
   const submittedRecords = offersQuery.data || [];
 
+  const handleOpenLiveChat = async () => {
+    try {
+      const thread = await openThreadMutation.mutateAsync({
+        listingId: listing._id,
+        buyerName: user?.name || "Marketplace Buyer",
+        buyerEmail: user?.email || "guest@example.com",
+      });
+      setDrawerThreadId(thread._id);
+    } catch (err) {
+      toast.error((err as Error).message || "Could not open chat drawer.");
+    }
+  };
+
   return (
+    <>
     <div id="listing-primary-action" className="mt-7 space-y-4">
-      {/* Top Deal Action Row: Phone Reveal + Tab Switch */}
-      <div className="flex flex-wrap items-center gap-3">
+      {/* Top Deal Action Row: Phone Reveal + Open Live Chat + Tab Switch */}
+      <div className="flex flex-wrap items-center gap-2.5">
         {revealedPhone ? (
           <a
             href={`tel:${revealedPhone.replace(/[^+\d]/g, "")}`}
@@ -103,6 +121,16 @@ export default function ContactSellerPanel({
             {revealPhoneMutation.isPending ? "Revealing..." : "Reveal Phone"}
           </button>
         )}
+
+        <button
+          type="button"
+          disabled={openThreadMutation.isPending}
+          onClick={() => void handleOpenLiveChat()}
+          className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-300 bg-white px-4 py-3.5 text-xs font-bold uppercase tracking-wide text-slate-900 transition hover:border-black"
+        >
+          <HiOutlineChatBubbleLeftRight className="h-4 w-4" />
+          Open Chat
+        </button>
 
         <div className="inline-flex rounded-2xl border border-gray-200 bg-gray-50 p-1">
           <button
@@ -231,5 +259,12 @@ export default function ContactSellerPanel({
         </div>
       )}
     </div>
+
+    <ListingChatDrawer
+      threadId={drawerThreadId}
+      isOpen={Boolean(drawerThreadId)}
+      onClose={() => setDrawerThreadId(null)}
+    />
+    </>
   );
 }

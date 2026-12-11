@@ -127,6 +127,20 @@ export default function OrderConfirmationPage() {
               {formatEstimatedWindow(order.createdAt, order.shippingMethod)}
             </span>
             <p className="mt-2 text-xs text-gray-500">{order.shippingMethod}</p>
+            {order.escrow && (
+              <div className="mt-2 flex flex-col items-start gap-1 sm:items-end">
+                <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold uppercase text-emerald-800">
+                  Escrow {order.escrow.status}: $
+                  {Number(order.escrow.heldAmount || order.totalPrice || 0).toFixed(2)}
+                </span>
+                <Link
+                  to={`/order/${order._id}`}
+                  className="inline-flex rounded-full bg-slate-900 px-3 py-1 text-[11px] font-bold uppercase text-white hover:bg-black"
+                >
+                  Manage Escrow Timeline →
+                </Link>
+              </div>
+            )}
           </div>
         </div>
 

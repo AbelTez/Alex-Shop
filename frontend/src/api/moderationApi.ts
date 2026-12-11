@@ -1,4 +1,9 @@
 import { apiFetch, type ApiRequestOptions } from "./client.ts";
+import type {
+  ListingReportCategory,
+  ListingReportRecord,
+  ListingReportStatus,
+} from "../types/chat.ts";
 import type { Listing } from "../types/listing.ts";
 import type { ModerationAuditEntry } from "../types/monetization.ts";
 import type { SellerProfile } from "../types/seller.ts";
@@ -8,6 +13,7 @@ export interface ModerationQueueResponse {
   sellers: SellerProfile[];
   pendingSellers: SellerProfile[];
   auditLog: ModerationAuditEntry[];
+  reports: ListingReportRecord[];
   sellerPlanUsage: Array<{
     sellerId: string;
     storeName: string;
@@ -20,6 +26,7 @@ export interface ModerationQueueResponse {
     rejectedListings: number;
     pausedListings: number;
     pendingSellers: number;
+    openReports: number;
   };
 }
 
@@ -49,4 +56,41 @@ export function bulkModerateListings(
     body: JSON.stringify(payload),
     ...options,
   });
+}
+
+export function reportListing(
+  payload: {
+    listingId: string;
+    reporterName?: string;
+    reporterEmail?: string;
+    category: ListingReportCategory;
+    details: string;
+  },
+  options: ApiRequestOptions = {},
+): Promise<ListingReportRecord> {
+  return apiFetch<ListingReportRecord>("/api/moderation/reports", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    ...options,
+  });
+}
+
+export function resolveListingReport(
+  reportId: string,
+  payload: {
+    status: ListingReportStatus;
+    resolutionNote?: string;
+    pauseListing?: boolean;
+    actorName?: string;
+  },
+  options: ApiRequestOptions = {},
+): Promise<ListingReportRecord> {
+  return apiFetch<ListingReportRecord>(
+    `/api/moderation/reports/${encodeURIComponent(reportId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+      ...options,
+    },
+  );
 }

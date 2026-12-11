@@ -26,5 +26,28 @@ export function useModerationMutations() {
     },
   });
 
-  return { bulkModerateMutation };
+  const reportListingMutation = useMutation({
+    mutationFn: (
+      payload: Parameters<typeof moderationApi.reportListing>[0],
+    ) => moderationApi.reportListing(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.moderation.all });
+    },
+  });
+
+  const resolveReportMutation = useMutation({
+    mutationFn: ({
+      reportId,
+      ...rest
+    }: {
+      reportId: string;
+    } & Parameters<typeof moderationApi.resolveListingReport>[1]) =>
+      moderationApi.resolveListingReport(reportId, rest),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.moderation.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.listings.all });
+    },
+  });
+
+  return { bulkModerateMutation, reportListingMutation, resolveReportMutation };
 }

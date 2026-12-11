@@ -1,4 +1,5 @@
 import { authHandlers } from "./authHandlers.ts";
+import { chatHandlers } from "./chatHandlers.ts";
 import { couponsHandlers } from "./couponsHandlers.ts";
 import { interactionsHandlers } from "./interactionsHandlers.ts";
 import { listingsHandlers } from "./listingsHandlers.ts";
@@ -14,6 +15,7 @@ export const handlers = [
   ...sellersHandlers,
   ...monetizationHandlers,
   ...moderationHandlers,
+  ...chatHandlers,
   ...interactionsHandlers,
   ...ordersHandlers,
   ...authHandlers,

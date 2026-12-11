@@ -119,3 +119,22 @@ export function issueOrderRefund(
     },
   );
 }
+
+export function transitionOrderEscrow(
+  orderId: string,
+  payload: {
+    action: "release" | "dispute" | "refund";
+    reason?: string;
+    actorName?: string;
+  },
+  options: ApiRequestOptions = {},
+): Promise<OrderRecord> {
+  return apiFetch<OrderRecord>(
+    `/api/orders/${encodeURIComponent(orderId)}/escrow`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+      ...options,
+    },
+  );
+}

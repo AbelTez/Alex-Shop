@@ -231,6 +231,7 @@ export default function OrderManagement() {
                   <th className="px-5 py-3.5">Customer</th>
                   <th className="px-5 py-3.5">Date</th>
                   <th className="px-5 py-3.5">Total</th>
+                  <th className="px-5 py-3.5">Escrow</th>
                   <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5 text-right">Actions</th>
                 </tr>
@@ -276,6 +277,26 @@ export default function OrderManagement() {
                           <p className="text-xs text-red-600">
                             Refunded: ${refunded.toFixed(2)}
                           </p>
+                        )}
+                      </td>
+
+                      <td className="px-5 py-3.5">
+                        {order.escrow ? (
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                              order.escrow.status === "disputed"
+                                ? "bg-amber-100 text-amber-900"
+                                : order.escrow.status === "released"
+                                  ? "bg-blue-50 text-blue-800"
+                                  : order.escrow.status === "refunded"
+                                    ? "bg-red-50 text-red-700"
+                                    : "bg-emerald-50 text-emerald-800"
+                            }`}
+                          >
+                            {order.escrow.status}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-gray-400">—</span>
                         )}
                       </td>
 

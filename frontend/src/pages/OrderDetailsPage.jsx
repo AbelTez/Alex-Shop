@@ -12,6 +12,7 @@ import { useAuth } from "../context/authContext";
 import { useCart } from "../context/cartContext";
 import { useOrders } from "../context/orderContext";
 import { useProducts } from "../context/productContext";
+import EscrowTimelinePanel from "../components/Marketplace/EscrowTimelinePanel";
 import { useOrderByIdQuery } from "../hooks/queries/useOrdersQueries";
 import { useModalBehavior } from "../hooks/useModalBehavior";
 import { reorderOrderItems } from "../utils/reorderHelpers";
@@ -464,6 +465,15 @@ export default function OrderDetailsPage() {
               ))}
             </div>
           </section>
+        )}
+
+        {/* Active Return / RMA Label Card */}
+        {order.escrow && (
+          <EscrowTimelinePanel
+            order={order}
+            actorName={user?.name || "Buyer"}
+            isAdminView={isAdmin}
+          />
         )}
 
         {/* Active Return / RMA Label Card */}
