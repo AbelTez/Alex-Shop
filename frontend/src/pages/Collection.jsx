@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FaFilter } from "react-icons/fa";
+import { IoMdClose } from "react-icons/io";
 import { useParams, useSearchParams } from "react-router-dom";
 import {
   API_STORAGE_KEYS,
@@ -9,6 +10,18 @@ import * as productsApi from "../api/productsApi";
 import FilterSideBar from "../components/Product/FilterSideBar";
 import SortOptions from "../components/Product/SortOptions";
 import ProductGrid from "../components/Product/ProductGrid";
+
+const CHIP_CONFIG = [
+  { key: "search", label: "Search", multi: false },
+  { key: "category", label: "Category", multi: false },
+  { key: "gender", label: "Gender", multi: false },
+  { key: "color", label: "Color", multi: false },
+  { key: "brand", label: "Brand", multi: true },
+  { key: "size", label: "Size", multi: true },
+  { key: "material", label: "Material", multi: true },
+  { key: "minPrice", label: "Min $", multi: false },
+  { key: "maxPrice", label: "Max $", multi: false },
+];
 
 export default function Collection() {
   const { collection = "all" } = useParams();
@@ -123,10 +136,69 @@ export default function Collection() {
     };
   }, [collection, searchKey, queryKey]);
 
+  const activeSearch = searchParams.get("search") || "";
+
   const collectionTitle = useMemo(() => {
+    if (activeSearch) return `Results for "${activeSearch}"`;
     if (!collection || collection === "all") return "All Collections";
     return collection.replace(/-/g, " ");
-  }, [collection]);
+  }, [collection, activeSearch]);
+
+  const activeChips = useMemo(() => {
+    const chips = [];
+    for (const cfg of CHIP_CONFIG) {
+      const raw = searchParams.get(cfg.key);
+      if (!raw) continue;
+      if (cfg.multi) {
+        raw
+          .split(",")
+          .filter(Boolean)
+          .forEach((val) => {
+            chips.push({
+              id: `${cfg.key}-${val}`,
+              key: cfg.key,
+              value: val,
+              multi: true,
+              text: `${cfg.label}: ${val}`,
+            });
+          });
+      } else {
+        chips.push({
+          id: `${cfg.key}-${raw}`,
+          key: cfg.key,
+          value: raw,
+          multi: false,
+          text:
+            cfg.key === "minPrice" || cfg.key === "maxPrice"
+              ? `${cfg.label}${raw}`
+              : `${cfg.label}: ${raw}`,
+        });
+      }
+    }
+    return chips;
+  }, [searchParams]);
+
+  const handleRemoveChip = (chip) => {
+    const nextParams = new URLSearchParams(searchParams);
+    if (chip.multi) {
+      const remaining = (nextParams.get(chip.key) || "")
+        .split(",")
+        .filter((item) => item && item !== chip.value);
+      if (remaining.length > 0) {
+        nextParams.set(chip.key, remaining.join(","));
+      } else {
+        nextParams.delete(chip.key);
+      }
+    } else {
+      nextParams.delete(chip.key);
+    }
+    nextParams.delete("page");
+    setSearchParams(nextParams);
+  };
+
+  const handleResetAll = () => {
+    setSearchParams({});
+  };
 
   const handlePageChange = (nextPage) => {
     const clamped = Math.max(1, Math.min(nextPage, resultState.totalPages));
@@ -165,13 +237,13 @@ export default function Collection() {
         ref={sideBarRef}
         className={`${isSideBarOpen ? "translate-x-0" : "-translate-x-full"} fixed left-0 top-0 z-50 h-full w-72 max-w-[85vw] overflow-y-auto bg-white shadow-xl transition-transform duration-300 lg:static lg:z-auto lg:h-auto lg:w-auto lg:max-w-sm lg:translate-x-0 lg:shadow-none`}
       >
-        <FilterSideBar />
+        <FilterSideBar facets={resultState.facets} />
       </aside>
 
-      <div className="grow p-4 lg:p-4">
+      <div className="grow p-4 lg:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="hidden text-2xl uppercase lg:block">
+            <h2 className="hidden text-2xl font-bold uppercase lg:block">
               {collectionTitle}
             </h2>
             {!isLoading && (
@@ -184,9 +256,53 @@ export default function Collection() {
           <SortOptions />
         </div>
 
+        {/* Active Filter Chips */}
+        {activeChips.length > 0 && (
+          <div className="mb-5 flex flex-wrap items-center gap-2">
+            {activeChips.map((chip) => (
+              <button
+                type="button"
+                key={chip.id}
+                onClick={() => handleRemoveChip(chip)}
+                aria-label={`Remove filter ${chip.text}`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-xs font-medium text-gray-800 transition hover:border-black hover:bg-gray-100"
+              >
+                <span>{chip.text}</span>
+                <IoMdClose className="h-3.5 w-3.5 text-gray-500" />
+              </button>
+            ))}
+
+            <button
+              type="button"
+              onClick={handleResetAll}
+              className="ml-1 text-xs font-semibold text-blue-600 underline hover:text-blue-800"
+            >
+              Clear all
+            </button>
+          </div>
+        )}
+
         {resultState.error ? (
           <div className="rounded-2xl border border-red-100 bg-red-50 p-6 text-center text-sm text-red-600">
             {resultState.error}
+          </div>
+        ) : !isLoading && resultState.items.length === 0 ? (
+          <div className="rounded-2xl border border-gray-100 bg-white py-16 text-center">
+            <p className="text-lg font-semibold text-gray-800">
+              No matching products found
+            </p>
+            <p className="mt-1 text-sm text-gray-500">
+              Try adjusting or clearing your active filters or search query.
+            </p>
+            {activeChips.length > 0 && (
+              <button
+                type="button"
+                onClick={handleResetAll}
+                className="mt-5 rounded-full bg-black px-6 py-2.5 text-xs font-semibold uppercase tracking-wide text-white transition hover:bg-gray-800"
+              >
+                Reset All Filters
+              </button>
+            )}
           </div>
         ) : (
           <>

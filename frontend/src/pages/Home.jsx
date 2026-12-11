@@ -6,6 +6,7 @@ import ProductDetails from "../components/Product/ProductDetails";
 import ProductGrid from "../components/Product/ProductGrid";
 import FeaturedCollection from "../components/Product/FeaturedCollection";
 import FeaturesSection from "../components/Product/FeaturesSection";
+import RecentlyViewedSection from "../components/Product/RecentlyViewedSection";
 import { useProducts } from "../context/productContext";
 
 export default function Home() {
@@ -43,6 +44,7 @@ export default function Home() {
       </div>
 
       <FeaturedCollection />
+      <RecentlyViewedSection />
       <FeaturesSection />
     </div>
   );

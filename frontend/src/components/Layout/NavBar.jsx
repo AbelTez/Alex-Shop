@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  HiOutlineHeart,
   HiOutlineUser,
   HiOutlineShoppingBag,
   HiBars3BottomRight,
@@ -9,12 +10,14 @@ import { IoMdClose } from "react-icons/io";
 import SearchBar from "../Common/SearchBar";
 import myLogo from "../../assets/images/logo.png";
 import { useCart } from "../../context/cartContext";
+import { useWishlist } from "../../context/wishlistContext";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
 import CartDrawer from "./CartDrawer";
 
 export default function NavBar() {
   const [navDrawerOpen, setNavDrawerOpen] = useState(false);
   const { itemCount, toggleDrawer } = useCart();
+  const { wishlistCount } = useWishlist();
 
   const toggleNavDrawer = useCallback(() => {
     setNavDrawerOpen((prev) => !prev);
@@ -88,6 +91,20 @@ export default function NavBar() {
               className="rounded-full p-2 text-gray-700 transition duration-300 hover:bg-gray-100 hover:text-rabbit-red"
             >
               <HiOutlineUser className="h-6 w-6" />
+            </Link>
+
+            {/* Wishlist */}
+            <Link
+              to="/wishlist"
+              aria-label={`Open wishlist (${wishlistCount} ${wishlistCount === 1 ? "item" : "items"})`}
+              className="relative rounded-full p-2 text-gray-700 transition duration-300 hover:bg-gray-100 hover:text-rabbit-red"
+            >
+              <HiOutlineHeart className="h-6 w-6" />
+              {wishlistCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-black px-1 text-[10px] font-bold text-white shadow">
+                  {wishlistCount > 99 ? "99+" : wishlistCount}
+                </span>
+              )}
             </Link>
 
             {/* Cart */}
@@ -174,6 +191,13 @@ export default function NavBar() {
               {link.name}
             </Link>
           ))}
+          <Link
+            to="/wishlist"
+            onClick={closeNavDrawer}
+            className="mt-2 rounded-lg border-t border-gray-100 px-4 py-3 text-sm font-semibold uppercase tracking-wide text-gray-700 transition duration-300 hover:bg-gray-100 hover:text-rabbit-red"
+          >
+            Wishlist ({wishlistCount})
+          </Link>
         </div>
       </div>
     </>

@@ -54,40 +54,102 @@ function matchesMultiFilter(value, filterParam, matcher = null) {
   );
 }
 
-function computeFacetCounts(products) {
+function matchesProductFilters(product, filters, excludeDimension = "") {
+  if (excludeDimension !== "category" && !matchesMultiFilter(product.category, filters.category)) {
+    return false;
+  }
+  if (
+    excludeDimension !== "gender" &&
+    !matchesMultiFilter(product.gender, filters.gender, matchesGender)
+  ) {
+    return false;
+  }
+  if (excludeDimension !== "material" && !matchesMultiFilter(product.material, filters.material)) {
+    return false;
+  }
+  if (excludeDimension !== "brand" && !matchesMultiFilter(product.brand, filters.brand)) {
+    return false;
+  }
+
+  if (excludeDimension !== "color" && filters.color) {
+    const hasColor = getProductColors(product).some((c) =>
+      matchesMultiFilter(c.color, filters.color),
+    );
+    if (!hasColor) return false;
+  }
+
+  if (excludeDimension !== "size" && filters.size) {
+    const hasSize = getProductSizes(product).some((s) =>
+      matchesMultiFilter(s.size, filters.size),
+    );
+    if (!hasSize) return false;
+  }
+
+  const { minPrice: itemMin, maxPrice: itemMax } = getProductPriceRange(product);
+  if (itemMax < Number(filters.minPrice || 0)) return false;
+  if (
+    Number.isFinite(Number(filters.maxPrice)) &&
+    itemMin > Number(filters.maxPrice)
+  ) {
+    return false;
+  }
+
+  if (filters.searchNormalized) {
+    const haystack = [
+      product.name,
+      product.description,
+      product.brand,
+      product.category,
+      product.gender,
+      ...(product.tags || []),
+    ]
+      .join(" ")
+      .toLowerCase();
+    if (!haystack.includes(filters.searchNormalized)) return false;
+  }
+
+  return true;
+}
+
+/**
+ * Computes disjunctive (contextual) facet counts so each filter dimension reflects
+ * all other active filters, preventing users from selecting zero-result options.
+ */
+function computeContextualFacetCounts(baseProducts, filters) {
   const counts = {
     category: {},
-    gender: {},
+    gender: { Men: 0, Women: 0 },
     color: {},
     size: {},
     brand: {},
     material: {},
   };
 
-  for (const product of products) {
-    if (product.category) {
+  for (const product of baseProducts) {
+    if (matchesProductFilters(product, filters, "category") && product.category) {
       counts.category[product.category] =
         (counts.category[product.category] || 0) + 1;
     }
-    if (matchesGender(product.gender, "Men")) {
-      counts.gender.Men = (counts.gender.Men || 0) + 1;
+    if (matchesProductFilters(product, filters, "gender")) {
+      if (matchesGender(product.gender, "Men")) counts.gender.Men += 1;
+      if (matchesGender(product.gender, "Women")) counts.gender.Women += 1;
     }
-    if (matchesGender(product.gender, "Women")) {
-      counts.gender.Women = (counts.gender.Women || 0) + 1;
-    }
-    if (product.brand) {
+    if (matchesProductFilters(product, filters, "brand") && product.brand) {
       counts.brand[product.brand] = (counts.brand[product.brand] || 0) + 1;
     }
-    if (product.material) {
+    if (matchesProductFilters(product, filters, "material") && product.material) {
       counts.material[product.material] =
         (counts.material[product.material] || 0) + 1;
     }
-
-    for (const c of getProductColors(product)) {
-      counts.color[c.color] = (counts.color[c.color] || 0) + 1;
+    if (matchesProductFilters(product, filters, "color")) {
+      for (const c of getProductColors(product)) {
+        counts.color[c.color] = (counts.color[c.color] || 0) + 1;
+      }
     }
-    for (const s of getProductSizes(product)) {
-      counts.size[s.size] = (counts.size[s.size] || 0) + 1;
+    if (matchesProductFilters(product, filters, "size")) {
+      for (const s of getProductSizes(product)) {
+        counts.size[s.size] = (counts.size[s.size] || 0) + 1;
+      }
     }
   }
 
@@ -159,48 +221,21 @@ export function getProducts(params = {}, options = {}) {
       return true;
     });
 
-    const filtered = baseProducts.filter((product) => {
-      if (!matchesMultiFilter(product.category, category)) return false;
-      if (!matchesMultiFilter(product.gender, gender, matchesGender)) return false;
-      if (!matchesMultiFilter(product.material, material)) return false;
-      if (!matchesMultiFilter(product.brand, brand)) return false;
+    const activeFilters = {
+      category,
+      gender,
+      color,
+      size,
+      material,
+      brand,
+      minPrice,
+      maxPrice,
+      searchNormalized,
+    };
 
-      if (color) {
-        const hasColor = getProductColors(product).some((c) =>
-          matchesMultiFilter(c.color, color),
-        );
-        if (!hasColor) return false;
-      }
-
-      if (size) {
-        const hasSize = getProductSizes(product).some((s) =>
-          matchesMultiFilter(s.size, size),
-        );
-        if (!hasSize) return false;
-      }
-
-      const { minPrice: itemMin, maxPrice: itemMax } = getProductPriceRange(product);
-      if (itemMax < Number(minPrice || 0)) return false;
-      if (Number.isFinite(Number(maxPrice)) && itemMin > Number(maxPrice)) {
-        return false;
-      }
-
-      if (searchNormalized) {
-        const haystack = [
-          product.name,
-          product.description,
-          product.brand,
-          product.category,
-          product.gender,
-          ...(product.tags || []),
-        ]
-          .join(" ")
-          .toLowerCase();
-        if (!haystack.includes(searchNormalized)) return false;
-      }
-
-      return true;
-    });
+    const filtered = baseProducts.filter((product) =>
+      matchesProductFilters(product, activeFilters),
+    );
 
     const sorted = sortProducts(filtered, sortBy);
     const safeLimit = Math.max(1, Number(limit) || 50);
@@ -215,7 +250,7 @@ export function getProducts(params = {}, options = {}) {
       page: safePage,
       limit: safeLimit,
       totalPages,
-      facets: computeFacetCounts(baseProducts),
+      facets: computeContextualFacetCounts(baseProducts, activeFilters),
     };
   }, options);
 }

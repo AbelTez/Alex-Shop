@@ -9,6 +9,8 @@ import {
 import * as productsApi from "../../api/productsApi";
 import { useCart } from "../../context/cartContext";
 import { useProducts } from "../../context/productContext";
+import { useWishlist } from "../../context/wishlistContext";
+import { recordProductView } from "../../utils/recentlyViewedHelpers";
 import {
   findVariant,
   getComplementaryProducts,
@@ -26,6 +28,7 @@ import CompleteTheLook from "./CompleteTheLook";
 import ProductGallery from "./ProductGallery";
 import ProductGrid from "./ProductGrid";
 import ProductInfoAccordions from "./ProductInfoAccordions";
+import RecentlyViewedSection from "./RecentlyViewedSection";
 import SizeGuideModal from "./SizeGuideModal";
 
 function ProductDetailsContent({
@@ -40,9 +43,10 @@ function ProductDetailsContent({
   );
   const [selectedSize, setSelectedSize] = useState(defaultVariant?.size || "");
   const [quantity, setQuantity] = useState(1);
-  const [isInWishlist, setIsInWishlist] = useState(false);
   const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false);
   const { addItem, openDrawer } = useCart();
+  const { isInWishlist: checkWishlist, toggleWishlist } = useWishlist();
+  const isInWishlist = checkWishlist(product._id);
 
   const colors = useMemo(() => getProductColors(product), [product]);
   const sizes = useMemo(
@@ -143,13 +147,11 @@ function ProductDetailsContent({
   };
 
   const handleWishlistToggle = () => {
-    setIsInWishlist((prev) => {
-      const updated = !prev;
-      window.setTimeout(() => {
-        toast.success(updated ? "Added to wishlist!" : "Removed from wishlist!");
-      }, 10);
-      return updated;
+    const { added } = toggleWishlist(product, {
+      preferredColor: selectedColor,
+      preferredSize: selectedSize,
     });
+    toast.success(added ? "Added to wishlist!" : "Removed from wishlist!");
   };
 
   const genderSlug = String(product.gender || "all").toLowerCase();
@@ -421,6 +423,10 @@ function ProductDetailsContent({
         </div>
       </div>
 
+      {showBreadcrumbs && (
+        <RecentlyViewedSection excludeProductId={product._id} />
+      )}
+
       <SizeGuideModal
         isOpen={isSizeGuideOpen}
         onClose={() => setIsSizeGuideOpen(false)}
@@ -503,6 +509,12 @@ export default function ProductDetails({ product: propProduct = null }) {
       null
     );
   }, [propProduct, id, fetchedState, publishedProducts]);
+
+  useEffect(() => {
+    if (!propProduct && id && resolvedProduct?._id) {
+      recordProductView(resolvedProduct._id);
+    }
+  }, [propProduct, id, resolvedProduct?._id]);
 
   const similarProducts = useMemo(
     () => getRelatedProductsFromList(publishedProducts, resolvedProduct, 4),
