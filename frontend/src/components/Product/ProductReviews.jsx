@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import { FaRegStar, FaStar } from "react-icons/fa";
 import { HiOutlineCheckBadge } from "react-icons/hi2";
 import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
-import { API_STORAGE_KEYS, STORAGE_SYNC_EVENT } from "../../api/mockClient";
-import * as ordersApi from "../../api/ordersApi";
 import * as reviewsApi from "../../api/reviewsApi";
 import { useAuth } from "../../context/authContext";
+import { useListingReviewsQuery } from "../../hooks/queries/useListingsQueries";
+import { usePurchaseCheckQuery } from "../../hooks/queries/useOrdersQueries";
+import { queryKeys } from "../../lib/queryClient";
 
 function StarDisplay({ rating, sizeClass = "h-4 w-4" }) {
   return (
@@ -25,16 +27,14 @@ function StarDisplay({ rating, sizeClass = "h-4 w-4" }) {
 export default function ProductReviews({ product }) {
   const location = useLocation();
   const { user, isAuthenticated } = useAuth();
+  const queryClient = useQueryClient();
   const productId = product._id;
 
-  const [reviewState, setReviewState] = useState({
-    items: [],
-    loadedId: "",
-  });
-  const [verifiedState, setVerifiedState] = useState({
-    key: "",
-    isVerified: false,
-  });
+  const reviewsQuery = useListingReviewsQuery(productId);
+  const purchaseCheckQuery = usePurchaseCheckQuery(
+    isAuthenticated ? user?.email : undefined,
+    productId,
+  );
 
   const [starFilter, setStarFilter] = useState(0);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
@@ -45,81 +45,9 @@ export default function ProductReviews({ product }) {
   const [commentInput, setCommentInput] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const isLoadingReviews = reviewState.loadedId !== productId;
-  const verifyKey = `${user?.email || ""}|${productId}`;
-  const isVerifiedBuyer =
-    Boolean(isAuthenticated && verifiedState.key === verifyKey && verifiedState.isVerified);
-
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-
-    const load = (delayMs, signal) =>
-      reviewsApi
-        .getReviewsByProductId(productId, { delayMs, signal })
-        .then((items) => {
-          if (!active) return;
-          setReviewState({ items, loadedId: productId });
-        })
-        .catch((err) => {
-          if (!active || err?.name === "AbortError") return;
-          setReviewState((prev) => ({ ...prev, loadedId: productId }));
-        });
-
-    void load(120, controller.signal);
-
-    const handleSync = () => void load(0);
-    const handleStorage = (e) => {
-      if (e.key === API_STORAGE_KEYS.REVIEWS) handleSync();
-    };
-    const handleInTab = (e) => {
-      if (e.detail?.key === API_STORAGE_KEYS.REVIEWS) handleSync();
-    };
-
-    window.addEventListener("storage", handleStorage);
-    window.addEventListener(STORAGE_SYNC_EVENT, handleInTab);
-
-    return () => {
-      active = false;
-      controller.abort();
-      window.removeEventListener("storage", handleStorage);
-      window.removeEventListener(STORAGE_SYNC_EVENT, handleInTab);
-    };
-  }, [productId]);
-
-  useEffect(() => {
-    if (!isAuthenticated || !user?.email || !productId) return undefined;
-
-    let active = true;
-    const controller = new AbortController();
-
-    const checkVerification = () =>
-      ordersApi
-        .hasPurchasedProduct(user.email, productId, { signal: controller.signal })
-        .then((result) => {
-          if (!active) return;
-          setVerifiedState({ key: verifyKey, isVerified: result });
-        })
-        .catch(() => {});
-
-    void checkVerification();
-
-    const handleInTab = (e) => {
-      if (e.detail?.key === API_STORAGE_KEYS.ORDERS) void checkVerification();
-    };
-    window.addEventListener(STORAGE_SYNC_EVENT, handleInTab);
-
-    return () => {
-      active = false;
-      controller.abort();
-      window.removeEventListener(STORAGE_SYNC_EVENT, handleInTab);
-    };
-  }, [isAuthenticated, user?.email, productId, verifyKey]);
-
-  const reviews = useMemo(
-    () => (reviewState.loadedId === productId ? reviewState.items : []),
-    [reviewState, productId],
-  );
+  const isLoadingReviews = reviewsQuery.isPending;
+  const isVerifiedBuyer = Boolean(isAuthenticated && purchaseCheckQuery.data);
+  const reviews = useMemo(() => reviewsQuery.data || [], [reviewsQuery.data]);
 
   const ratingBreakdown = useMemo(() => {
     const counts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
@@ -162,6 +90,10 @@ export default function ProductReviews({ product }) {
         title: titleInput,
         comment: commentInput,
       });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.listings.reviews(productId),
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.listings.all });
       setTitleInput("");
       setCommentInput("");
       setRatingInput(5);

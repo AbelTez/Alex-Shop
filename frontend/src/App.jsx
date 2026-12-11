@@ -13,10 +13,12 @@ import ErrorBoundary from "./components/Common/ErrorBoundary";
 import ProtectedRoute from "./components/Common/ProtectedRoute";
 import ScrollToTop from "./components/Common/ScrollToTop";
 import AdminLayout from "./components/Admin/AdminLayout";
+import ComparisonDrawer from "./components/Marketplace/ComparisonDrawer";
 import UserLayout from "./components/Layout/UserLayout";
 import ProductDetails from "./components/Product/ProductDetails";
 import { AuthProvider } from "./context/AuthContext";
 import { CartProvider } from "./context/CartContext";
+import { MarketplaceProvider } from "./context/MarketplaceContext";
 import { OrderProvider } from "./context/OrderContext";
 import { ProductProvider } from "./context/ProductContext";
 import { WishlistProvider } from "./context/WishlistContext";
@@ -72,10 +74,11 @@ function App() {
     <ErrorBoundary>
       <AuthProvider>
         <ProductProvider>
-          <OrderProvider>
-            <WishlistProvider>
-              <CartProvider>
-                <BrowserRouter>
+          <MarketplaceProvider>
+            <OrderProvider>
+              <WishlistProvider>
+                <CartProvider>
+                  <BrowserRouter>
                   <ScrollToTop />
                   <Toaster position="top-right" richColors />
                   <Suspense fallback={<RouteLoader />}>
@@ -159,10 +162,12 @@ function App() {
                     </Routes>
                   </Suspense>
                   <CookieConsent />
+                  <ComparisonDrawer />
                 </BrowserRouter>
               </CartProvider>
             </WishlistProvider>
           </OrderProvider>
+          </MarketplaceProvider>
         </ProductProvider>
       </AuthProvider>
     </ErrorBoundary>

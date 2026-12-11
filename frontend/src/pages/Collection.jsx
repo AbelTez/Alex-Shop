@@ -2,16 +2,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FaFilter } from "react-icons/fa";
 import { IoMdClose } from "react-icons/io";
 import { useParams, useSearchParams } from "react-router-dom";
-import {
-  API_STORAGE_KEYS,
-  STORAGE_SYNC_EVENT,
-} from "../api/mockClient";
-import * as productsApi from "../api/productsApi";
 import FilterSideBar from "../components/Product/FilterSideBar";
 import SortOptions from "../components/Product/SortOptions";
 import ProductGrid from "../components/Product/ProductGrid";
+import { useMarketplace } from "../context/marketplaceContext";
+import { getAttributesForCategory } from "../data/attributeRegistry";
+import { getLocationOption } from "../data/locations";
+import { getCategoryById } from "../data/taxonomy";
+import { useListingsQuery } from "../hooks/queries/useListingsQueries";
 import { useDocumentMeta } from "../hooks/useDocumentMeta";
 import { analytics } from "../utils/analytics";
+import { getFulfillmentMeta } from "../utils/listingHelpers";
 
 const CHIP_CONFIG = [
   { key: "search", label: "Search", multi: false },
@@ -28,23 +29,66 @@ const CHIP_CONFIG = [
 export default function Collection() {
   const { collection = "all" } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { selectedLocation, setSelectedLocation } = useMarketplace();
   const sideBarRef = useRef(null);
   const [isSideBarOpen, setIsSideBarOpen] = useState(false);
 
   const searchKey = searchParams.toString();
-  const queryKey = `${collection}?${searchKey}`;
+  const urlLocation = searchParams.get("location");
+  const effectiveLocation =
+    urlLocation !== null ? urlLocation : selectedLocation;
 
-  const [resultState, setResultState] = useState({
-    items: [],
-    total: 0,
-    page: 1,
-    totalPages: 1,
-    facets: {},
-    loadedKey: "",
-    error: null,
+  const queryParams = useMemo(() => {
+    const sp = new URLSearchParams(searchKey);
+    const paramsObj = Object.fromEntries(sp);
+    const attributes = {};
+    for (const [key, val] of sp.entries()) {
+      if (key.startsWith("attr_") && val) {
+        attributes[key.slice(5)] = val;
+      }
+    }
+
+    return {
+      collection,
+      category: paramsObj.category || "",
+      fulfillmentType: paramsObj.fulfillmentType || "",
+      location:
+        effectiveLocation && effectiveLocation !== "all"
+          ? effectiveLocation
+          : "",
+      gender: paramsObj.gender || "",
+      color: paramsObj.color || "",
+      size: paramsObj.size || "",
+      material: paramsObj.material || "",
+      brand: paramsObj.brand || "",
+      minPrice: paramsObj.minPrice ? Number(paramsObj.minPrice) : 0,
+      maxPrice: paramsObj.maxPrice
+        ? Number(paramsObj.maxPrice)
+        : Number.POSITIVE_INFINITY,
+      search: paramsObj.search || "",
+      sortBy: paramsObj.sortBy || "",
+      page: paramsObj.page ? Number(paramsObj.page) : 1,
+      limit: 12,
+      includeDrafts: false,
+      attributes,
+    };
+  }, [collection, searchKey, effectiveLocation]);
+
+  const { data, isLoading, error } = useListingsQuery(queryParams, {
+    placeholderPrevious: true,
   });
 
-  const isLoading = resultState.loadedKey !== queryKey;
+  const resultState = useMemo(
+    () => ({
+      items: data?.items || [],
+      total: data?.total ?? 0,
+      page: data?.page ?? 1,
+      totalPages: data?.totalPages ?? 1,
+      facets: data?.facets || {},
+      error: error ? error.message || "Failed to load collection" : null,
+    }),
+    [data, error],
+  );
 
   const toggleSideBar = () => {
     setIsSideBarOpen((prev) => !prev);
@@ -64,92 +108,21 @@ export default function Collection() {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-
-    const runQuery = (delayMs, signal) => {
-      const paramsObj = Object.fromEntries(new URLSearchParams(searchKey));
-      return productsApi.getProducts(
-        {
-          collection,
-          category: paramsObj.category || "",
-          gender: paramsObj.gender || "",
-          color: paramsObj.color || "",
-          size: paramsObj.size || "",
-          material: paramsObj.material || "",
-          brand: paramsObj.brand || "",
-          minPrice: paramsObj.minPrice ? Number(paramsObj.minPrice) : 0,
-          maxPrice: paramsObj.maxPrice
-            ? Number(paramsObj.maxPrice)
-            : Number.POSITIVE_INFINITY,
-          search: paramsObj.search || "",
-          sortBy: paramsObj.sortBy || "",
-          page: paramsObj.page ? Number(paramsObj.page) : 1,
-          limit: 12,
-          includeDrafts: false,
-        },
-        { delayMs, signal },
-      );
-    };
-
-    const handleSuccess = (data) => {
-      if (!active) return;
-      setResultState({
-        items: data.items,
-        total: data.total,
-        page: data.page,
-        totalPages: data.totalPages,
-        facets: data.facets,
-        loadedKey: queryKey,
-        error: null,
-      });
-
-      const searchTerm = new URLSearchParams(searchKey).get("search");
-      if (searchTerm) {
-        analytics.search(searchTerm, data.total);
-      }
-      analytics.viewItemList(`collection:${collection}`, data.items);
-    };
-
-    const handleError = (err) => {
-      if (!active || err?.name === "AbortError") return;
-      setResultState((prev) => ({
-        ...prev,
-        loadedKey: queryKey,
-        error: err?.message || "Failed to load collection",
-      }));
-    };
-
-    runQuery(200, controller.signal).then(handleSuccess).catch(handleError);
-
-    const handleSync = () => {
-      runQuery(0).then(handleSuccess).catch(handleError);
-    };
-
-    const handleCrossTabSync = (event) => {
-      if (event.key === API_STORAGE_KEYS.PRODUCTS) handleSync();
-    };
-    const handleInTabSync = (event) => {
-      if (event.detail?.key === API_STORAGE_KEYS.PRODUCTS) handleSync();
-    };
-
-    window.addEventListener("storage", handleCrossTabSync);
-    window.addEventListener(STORAGE_SYNC_EVENT, handleInTabSync);
-
-    return () => {
-      active = false;
-      controller.abort();
-      window.removeEventListener("storage", handleCrossTabSync);
-      window.removeEventListener(STORAGE_SYNC_EVENT, handleInTabSync);
-    };
-  }, [collection, searchKey, queryKey]);
+    if (!data) return;
+    const searchTerm = new URLSearchParams(searchKey).get("search");
+    if (searchTerm) {
+      analytics.search(searchTerm, data.total);
+    }
+    analytics.viewItemList(`collection:${collection}`, data.items);
+  }, [data, collection, searchKey]);
 
   const activeSearch = searchParams.get("search") || "";
 
   const collectionTitle = useMemo(() => {
     if (activeSearch) return `Results for "${activeSearch}"`;
-    if (!collection || collection === "all") return "All Collections";
-    return collection.replace(/-/g, " ");
+    if (!collection || collection === "all") return "All Marketplace Listings";
+    const categoryNode = getCategoryById(collection);
+    return categoryNode ? categoryNode.name : collection.replace(/-/g, " ");
   }, [collection, activeSearch]);
 
   // Search-result pages should not be indexed; collection pages should.
@@ -157,12 +130,38 @@ export default function Collection() {
     title: collectionTitle.replace(/\b\w/g, (c) => c.toUpperCase()),
     description: activeSearch
       ? `Search results for "${activeSearch}" at Rabbit Store.`
-      : `Shop the ${collectionTitle} edit at Rabbit Store. Free standard shipping on domestic orders over $100.`,
+      : `Browse ${collectionTitle} across Ethiopia on Rabbit Marketplace.`,
     noIndex: Boolean(activeSearch),
   });
 
   const activeChips = useMemo(() => {
     const chips = [];
+    if (effectiveLocation && effectiveLocation !== "all") {
+      chips.push({
+        id: `location-${effectiveLocation}`,
+        key: "location",
+        value: effectiveLocation,
+        multi: false,
+        text: `Location: ${getLocationOption(effectiveLocation).label}`,
+      });
+    }
+
+    const fulfillmentParam = searchParams.get("fulfillmentType");
+    if (fulfillmentParam) {
+      fulfillmentParam
+        .split(",")
+        .filter(Boolean)
+        .forEach((flow) => {
+          chips.push({
+            id: `fulfillmentType-${flow}`,
+            key: "fulfillmentType",
+            value: flow,
+            multi: true,
+            text: `Flow: ${getFulfillmentMeta(flow).shortLabel}`,
+          });
+        });
+    }
+
     for (const cfg of CHIP_CONFIG) {
       const raw = searchParams.get(cfg.key);
       if (!raw) continue;
@@ -192,10 +191,47 @@ export default function Collection() {
         });
       }
     }
+
+    const categoryContext =
+      searchParams.get("category") || (collection !== "all" ? collection : "");
+    const schemaFields = categoryContext
+      ? getAttributesForCategory(categoryContext)
+      : [];
+
+    for (const [paramKey, paramVal] of searchParams.entries()) {
+      if (!paramKey.startsWith("attr_") || !paramVal) continue;
+      const attrKey = paramKey.slice(5);
+      const fieldMeta = schemaFields.find((f) => f.key === attrKey);
+      const label = fieldMeta?.label || attrKey;
+      paramVal
+        .split(",")
+        .filter(Boolean)
+        .forEach((val) => {
+          const displayVal =
+            fieldMeta?.type === "boolean"
+              ? val === "true"
+                ? "Yes"
+                : "No"
+              : fieldMeta?.unit
+                ? `${val} ${fieldMeta.unit}`
+                : val;
+          chips.push({
+            id: `${paramKey}-${val}`,
+            key: paramKey,
+            value: val,
+            multi: true,
+            text: `${label}: ${displayVal}`,
+          });
+        });
+    }
+
     return chips;
-  }, [searchParams]);
+  }, [searchParams, effectiveLocation, collection]);
 
   const handleRemoveChip = (chip) => {
+    if (chip.key === "location") {
+      setSelectedLocation("all");
+    }
     const nextParams = new URLSearchParams(searchParams);
     if (chip.multi) {
       const remaining = (nextParams.get(chip.key) || "")
@@ -214,6 +250,7 @@ export default function Collection() {
   };
 
   const handleResetAll = () => {
+    setSelectedLocation("all");
     setSearchParams({});
   };
 
@@ -254,7 +291,7 @@ export default function Collection() {
         ref={sideBarRef}
         className={`${isSideBarOpen ? "translate-x-0" : "-translate-x-full"} fixed left-0 top-0 z-50 h-full w-72 max-w-[85vw] overflow-y-auto bg-white shadow-xl transition-transform duration-300 lg:static lg:z-auto lg:h-auto lg:w-auto lg:max-w-sm lg:translate-x-0 lg:shadow-none`}
       >
-        <FilterSideBar facets={resultState.facets} />
+        <FilterSideBar facets={resultState.facets} collection={collection} />
       </aside>
 
       <div className="grow p-4 lg:p-6">

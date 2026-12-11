@@ -1,5 +1,6 @@
 import TopBar from "../Layout/Topbar";
 import NavBar from "../Layout/NavBar";
+import MarketplaceBar from "../Layout/MarketplaceBar";
 
 export default function Header() {
   return (
@@ -8,7 +9,8 @@ export default function Header() {
       <TopBar />
       {/* navbar */}
       <NavBar />
-      {/* cart drawer   */}
+      {/* Location, currency & quick verticals bar */}
+      <MarketplaceBar />
     </header>
   );
 }

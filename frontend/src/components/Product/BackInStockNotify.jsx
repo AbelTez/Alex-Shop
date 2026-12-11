@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { HiOutlineBellAlert, HiOutlineCheckCircle } from "react-icons/hi2";
 import { toast } from "sonner";
 import * as productsApi from "../../api/productsApi";
+import { useRestockAlertQuery } from "../../hooks/queries/useListingsQueries";
+import { queryKeys } from "../../lib/queryClient";
 
 export default function BackInStockNotify({
   sku,
@@ -9,31 +12,12 @@ export default function BackInStockNotify({
   color,
   size,
 }) {
-  const [savedEmail, setSavedEmail] = useState("");
+  const queryClient = useQueryClient();
+  const alertQuery = useRestockAlertQuery(sku);
+  const savedEmail = alertQuery.data?.email || "";
   const [emailInput, setEmailInput] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-
-    productsApi
-      .getRestockAlert(sku, { signal: controller.signal })
-      .then((record) => {
-        if (!active || !record?.email) return;
-        setSavedEmail(record.email);
-        setEmailInput(record.email);
-      })
-      .catch((err) => {
-        if (err?.name === "AbortError") return;
-      });
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [sku]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -47,7 +31,7 @@ export default function BackInStockNotify({
     setIsSubmitting(true);
     try {
       const record = await productsApi.subscribeRestockAlert(sku, trimmed);
-      setSavedEmail(record.email);
+      queryClient.setQueryData(queryKeys.listings.restockAlert(sku), record);
       toast.success(
         `We will notify ${record.email} when ${productName} (${color} / ${size}) is back in stock.`,
       );
@@ -62,7 +46,7 @@ export default function BackInStockNotify({
     setIsSubmitting(true);
     try {
       await productsApi.cancelRestockAlert(sku);
-      setSavedEmail("");
+      queryClient.setQueryData(queryKeys.listings.restockAlert(sku), null);
       setEmailInput("");
       toast.info("Restock alert removed.");
     } catch (err) {

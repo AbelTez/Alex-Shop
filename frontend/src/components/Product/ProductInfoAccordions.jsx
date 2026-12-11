@@ -1,5 +1,9 @@
 import { useState } from "react";
 import { FiChevronDown } from "react-icons/fi";
+import {
+  formatAttributeValue,
+  getSpecAttributesForCategory,
+} from "../../data/attributeRegistry";
 
 export default function ProductInfoAccordions({ product, activeVariant }) {
   const [openSection, setOpenSection] = useState("details");
@@ -12,29 +16,48 @@ export default function ProductInfoAccordions({ product, activeVariant }) {
     Array.isArray(product?.careInstructions) &&
     product.careInstructions.length > 0
       ? product.careInstructions
-      : ["Follow garment label care instructions."];
+      : [];
+
+  const schemaFields = getSpecAttributesForCategory(
+    product?.categoryId || product?.category || "",
+  );
+
+  const schemaRows = schemaFields
+    .map((field) => {
+      const rawValue =
+        product?.attributes?.[field.key] ?? product?.[field.key];
+      if (rawValue === undefined || rawValue === null || rawValue === "") {
+        return null;
+      }
+      return {
+        key: field.key,
+        label: field.label,
+        value: formatAttributeValue(field, rawValue),
+      };
+    })
+    .filter(Boolean);
 
   const sections = [
     {
       key: "details",
-      title: "Fit, Material & Specifications",
+      title: "Specifications & Details",
       content: (
         <div className="space-y-2.5 text-sm text-gray-600">
-          <div className="flex justify-between">
-            <span>Brand</span>
-            <span className="font-medium text-gray-900">{product.brand}</span>
-          </div>
-          <div className="flex justify-between">
-            <span>Material</span>
-            <span className="font-medium text-gray-900">{product.material}</span>
-          </div>
-          {product.fit && (
+          {product?.brand && (
             <div className="flex justify-between">
-              <span>Fit</span>
-              <span className="font-medium text-gray-900">{product.fit}</span>
+              <span>Brand / Provider</span>
+              <span className="font-medium text-gray-900">{product.brand}</span>
             </div>
           )}
-          {product.modelInfo && (
+          {schemaRows.map((row) => (
+            <div key={row.key} className="flex justify-between gap-4">
+              <span>{row.label}</span>
+              <span className="text-right font-medium text-gray-900">
+                {row.value}
+              </span>
+            </div>
+          ))}
+          {product?.modelInfo && (
             <div className="flex justify-between gap-4">
               <span>Model / Sizing</span>
               <span className="text-right font-medium text-gray-900">
@@ -53,34 +76,67 @@ export default function ProductInfoAccordions({ product, activeVariant }) {
         </div>
       ),
     },
-    {
-      key: "care",
-      title: "Fabric & Care",
-      content: (
-        <ul className="list-disc space-y-1.5 pl-5 text-sm text-gray-600">
-          {careItems.map((line, index) => (
-            <li key={`${line}-${index}`}>{line}</li>
-          ))}
-        </ul>
-      ),
-    },
+    ...(careItems.length > 0
+      ? [
+          {
+            key: "care",
+            title: "Fabric & Care",
+            content: (
+              <ul className="list-disc space-y-1.5 pl-5 text-sm text-gray-600">
+                {careItems.map((line, index) => (
+                  <li key={`${line}-${index}`}>{line}</li>
+                ))}
+              </ul>
+            ),
+          },
+        ]
+      : []),
     {
       key: "shipping",
-      title: "Shipping & Easy Returns",
-      content: (
-        <div className="space-y-2 text-sm text-gray-600">
-          <p>
-            Free standard shipping on orders over{" "}
-            <span className="font-semibold text-gray-900">$100.00</span>{" "}
-            (3–7 business days). Express shipping available at checkout.
-          </p>
-          <p>
-            Not the right fit? Return unworn items with tags within{" "}
-            <span className="font-semibold text-gray-900">30 days</span> for a
-            full refund or instant size exchange.
-          </p>
-        </div>
-      ),
+      title:
+        product?.fulfillmentType === "buy_now" || !product?.fulfillmentType
+          ? "Shipping & Easy Returns"
+          : "Marketplace Fulfillment & Safety",
+      content:
+        product?.fulfillmentType === "contact_seller" ? (
+          <div className="space-y-2 text-sm text-gray-600">
+            <p>
+              Direct seller deal — inspect the item in person and agree on terms
+              before releasing payment.
+            </p>
+            <p>
+              Verified seller profiles and escrow handoffs keep classified
+              transactions transparent.
+            </p>
+          </div>
+        ) : product?.fulfillmentType === "booking" ? (
+          <div className="space-y-2 text-sm text-gray-600">
+            <p>
+              Service areas:{" "}
+              <span className="font-semibold text-gray-900">
+                {(product.serviceArea || []).join(", ") || "Local metro"}
+              </span>
+              .
+            </p>
+            <p>
+              Confirm your time window and rate directly on the listing page
+              before onsite arrival.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2 text-sm text-gray-600">
+            <p>
+              Free standard shipping on orders over{" "}
+              <span className="font-semibold text-gray-900">$100.00</span>{" "}
+              (3–7 business days). Express shipping available at checkout.
+            </p>
+            <p>
+              Not the right fit? Return unworn items with tags within{" "}
+              <span className="font-semibold text-gray-900">30 days</span> for
+              a full refund or instant size exchange.
+            </p>
+          </div>
+        ),
     },
   ];
 

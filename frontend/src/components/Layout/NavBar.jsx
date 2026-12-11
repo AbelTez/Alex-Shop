@@ -44,10 +44,12 @@ export default function NavBar() {
   };
 
   const navLinks = [
+    { name: "All", path: "/collections/all" },
     { name: "Men", path: "/collections/men" },
     { name: "Women", path: "/collections/women" },
-    { name: "Top Wear", path: "/collections/top-wear" },
-    { name: "Bottom Wear", path: "/collections/bottom-wear" },
+    { name: "Phones", path: "/collections/smartphones" },
+    { name: "Cars", path: "/collections/cars" },
+    { name: "Plumbing", path: "/collections/plumbing" },
   ];
 
   const userInitial = user?.name ? user.name.trim()[0]?.toUpperCase() : "";

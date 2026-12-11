@@ -5,6 +5,7 @@ import { IoMdClose } from "react-icons/io";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { useCart } from "../../context/cartContext";
+import { useMarketplace } from "../../context/marketplaceContext";
 import { useWishlist } from "../../context/wishlistContext";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
 import {
@@ -40,6 +41,7 @@ function QuickViewContent({ product, initialColor, onClose }) {
   const [quantity, setQuantity] = useState(1);
 
   const { addItem, openDrawer } = useCart();
+  const { formatPrice } = useMarketplace();
   const { isInWishlist, toggleWishlist } = useWishlist();
   const wishlisted = isInWishlist(product._id);
 
@@ -197,11 +199,11 @@ function QuickViewContent({ product, initialColor, onClose }) {
 
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <span className="text-2xl font-bold text-black">
-              ${price.toFixed(2)}
+              {formatPrice(price, product.currency || "USD")}
             </span>
             {originalPrice && originalPrice > price && (
               <span className="text-sm text-gray-400 line-through">
-                ${originalPrice.toFixed(2)}
+                {formatPrice(originalPrice, product.currency || "USD")}
               </span>
             )}
             <span

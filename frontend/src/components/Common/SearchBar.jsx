@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { HiMagnifyingGlass, HiMiniXMark } from "react-icons/hi2";
 import { Link, useNavigate } from "react-router-dom";
-import * as productsApi from "../../api/productsApi";
+import { useMarketplace } from "../../context/marketplaceContext";
+import { useListingsQuery } from "../../hooks/queries/useListingsQueries";
 import {
   getProductDisplayImages,
   getProductPriceRange,
@@ -9,18 +10,30 @@ import {
 
 export default function SearchBar() {
   const navigate = useNavigate();
+  const { formatPrice } = useMarketplace();
   const inputRef = useRef(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedTerm, setDebouncedTerm] = useState("");
   const [isOpen, setIsOpen] = useState(false);
-  const [searchResult, setSearchResult] = useState({
-    query: "",
-    items: [],
-    total: 0,
-  });
 
   const trimmed = searchTerm.trim();
+
+  useEffect(() => {
+    if (!isOpen || trimmed.length < 2) return undefined;
+    const timer = window.setTimeout(() => {
+      setDebouncedTerm(trimmed);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, trimmed]);
+
+  const activeQueryTerm = trimmed.length >= 2 && debouncedTerm === trimmed ? debouncedTerm : "";
+  const searchQuery = useListingsQuery(
+    { search: activeQueryTerm, limit: 5, includeDrafts: false },
+    { enabled: isOpen && activeQueryTerm.length >= 2 },
+  );
+
   const isFetching =
-    isOpen && trimmed.length >= 2 && searchResult.query !== trimmed;
+    isOpen && trimmed.length >= 2 && (debouncedTerm !== trimmed || searchQuery.isFetching);
 
   const handleOpen = () => {
     setIsOpen(true);
@@ -42,38 +55,6 @@ export default function SearchBar() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen || trimmed.length < 2) return undefined;
-
-    let active = true;
-    const controller = new AbortController();
-
-    const timer = window.setTimeout(() => {
-      productsApi
-        .getProducts(
-          { search: trimmed, limit: 5, includeDrafts: false },
-          { delayMs: 120, signal: controller.signal },
-        )
-        .then((res) => {
-          if (!active) return;
-          setSearchResult({
-            query: trimmed,
-            items: res.items,
-            total: res.total,
-          });
-        })
-        .catch((err) => {
-          if (err?.name === "AbortError") return;
-        });
-    }, 150);
-
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [isOpen, trimmed]);
-
   const handleSearchSubmit = (event) => {
     event.preventDefault();
     setIsOpen(false);
@@ -85,9 +66,7 @@ export default function SearchBar() {
   };
 
   const visibleSuggestions =
-    trimmed.length >= 2 && searchResult.query === trimmed
-      ? searchResult.items
-      : [];
+    activeQueryTerm.length >= 2 ? searchQuery.data?.items || [] : [];
 
   return (
     <div
@@ -187,7 +166,7 @@ export default function SearchBar() {
                               </p>
                             </div>
                             <span className="text-sm font-bold text-gray-900">
-                              ${price.toFixed(2)}
+                              {formatPrice(price, product.currency || "USD")}
                             </span>
                           </Link>
                         </li>
@@ -200,7 +179,7 @@ export default function SearchBar() {
                     onClick={handleSearchSubmit}
                     className="w-full border-t border-gray-100 bg-gray-50 px-4 py-3 text-center text-xs font-semibold uppercase tracking-wide text-gray-800 transition hover:bg-gray-100"
                   >
-                    View all {searchResult.total} results for &ldquo;{trimmed}
+                    View all {searchQuery.data?.total ?? 0} results for &ldquo;{trimmed}
                     &rdquo;
                   </button>
                 </div>

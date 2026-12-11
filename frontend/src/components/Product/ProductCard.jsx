@@ -1,22 +1,33 @@
 import { useMemo, useState } from "react";
 import { FaStar } from "react-icons/fa";
 import { FiEye } from "react-icons/fi";
-import { HiHeart, HiOutlineHeart } from "react-icons/hi2";
+import {
+  HiHeart,
+  HiOutlineHeart,
+  HiOutlineMapPin,
+  HiOutlineScale,
+} from "react-icons/hi2";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
+import { useMarketplace } from "../../context/marketplaceContext";
 import { useWishlist } from "../../context/wishlistContext";
+import { formatListingLocation } from "../../data/locations";
+import { isBookingListing, isBuyNowListing, isContactSellerListing } from "../../types/listing";
 import {
   getDefaultVariant,
-  getProductColors,
-  getProductDisplayImages,
-  getProductPriceRange,
-  getProductTotalStock,
-} from "../../utils/productHelpers";
+  getFulfillmentMeta,
+  getListingColors,
+  getListingDisplayImages,
+  getListingPriceRange,
+  getListingTotalStock,
+} from "../../utils/listingHelpers";
 
 export default function ProductCard({ item, onQuickView }) {
   const productId = item._id || item.id;
+  const buyNow = isBuyNowListing(item);
+  const flowMeta = getFulfillmentMeta(item.fulfillmentType || "buy_now");
   const defaultVariant = getDefaultVariant(item);
-  const colors = useMemo(() => getProductColors(item), [item]);
+  const colors = useMemo(() => getListingColors(item), [item]);
   const [previewColor, setPreviewColor] = useState(
     defaultVariant?.color || colors[0]?.color || "",
   );
@@ -34,17 +45,20 @@ export default function ProductCard({ item, onQuickView }) {
   );
 
   const images = useMemo(
-    () => getProductDisplayImages(item, activeColor),
+    () => getListingDisplayImages(item, activeColor),
     [item, activeColor],
   );
-  const { price, originalPrice, discountPercent } = getProductPriceRange(
+  const { price, originalPrice, discountPercent } = getListingPriceRange(
     item,
     previewVariant,
   );
-  const totalStock = useMemo(() => getProductTotalStock(item), [item]);
+  const totalStock = useMemo(() => getListingTotalStock(item), [item]);
 
   const { isInWishlist, toggleWishlist } = useWishlist();
+  const { formatPrice, isInCompare, toggleCompare } = useMarketplace();
   const wishlisted = isInWishlist(productId);
+  const comparing = isInCompare(productId);
+  const locationLabel = formatListingLocation(item.location);
 
   const handleWishlistClick = () => {
     const { added } = toggleWishlist(item, { preferredColor: activeColor });
@@ -75,17 +89,24 @@ export default function ProductCard({ item, onQuickView }) {
 
         {/* Corner Badges */}
         <div className="pointer-events-none absolute left-2.5 top-2.5 flex flex-col gap-1.5">
+          {item.fulfillmentType && item.fulfillmentType !== "buy_now" && (
+            <span
+              className={`w-fit rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${flowMeta.toneClass}`}
+            >
+              {flowMeta.shortLabel}
+            </span>
+          )}
           {discountPercent > 0 && (
             <span className="w-fit rounded-full bg-black px-2.5 py-0.5 text-[11px] font-semibold text-white">
               -{discountPercent}%
             </span>
           )}
-          {totalStock === 0 && (
+          {buyNow && totalStock === 0 && (
             <span className="w-fit rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
               Sold Out
             </span>
           )}
-          {totalStock > 0 && totalStock <= 5 && (
+          {buyNow && totalStock > 0 && totalStock <= 5 && (
             <span className="w-fit rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-semibold text-white">
               Low Stock
             </span>
@@ -116,15 +137,24 @@ export default function ProductCard({ item, onQuickView }) {
         </button>
 
         {/* Quick View Trigger */}
-        <button
-          type="button"
-          onClick={() => onQuickView(item, activeColor)}
-          aria-label={`Quick view ${item.name}`}
-          className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-center gap-1.5 rounded-lg bg-white/95 py-2 text-xs font-semibold uppercase tracking-wide text-gray-900 shadow-sm backdrop-blur transition duration-200 hover:bg-black hover:text-white focus:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
-        >
-          <FiEye className="h-3.5 w-3.5" />
-          Quick View
-        </button>
+        {buyNow && onQuickView ? (
+          <button
+            type="button"
+            onClick={() => onQuickView(item, activeColor)}
+            aria-label={`Quick view ${item.name}`}
+            className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-center gap-1.5 rounded-lg bg-white/95 py-2 text-xs font-semibold uppercase tracking-wide text-gray-900 shadow-sm backdrop-blur transition duration-200 hover:bg-black hover:text-white focus:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+          >
+            <FiEye className="h-3.5 w-3.5" />
+            Quick View
+          </button>
+        ) : (
+          <Link
+            to={`/product/${productId}`}
+            className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-center gap-1.5 rounded-lg bg-white/95 py-2 text-xs font-semibold uppercase tracking-wide text-gray-900 shadow-sm backdrop-blur transition duration-200 hover:bg-black hover:text-white focus:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+          >
+            View Details
+          </Link>
+        )}
       </div>
 
       {/* Swatches */}
@@ -172,15 +202,50 @@ export default function ProductCard({ item, onQuickView }) {
         {item.name}
       </Link>
 
-      {/* Price */}
-      <div className="mt-1.5 flex items-center gap-2 text-sm">
-        <p className="font-bold tracking-tight text-gray-900">
-          ${price.toFixed(2)}
-        </p>
-        {originalPrice && originalPrice > price && (
-          <p className="text-xs text-gray-400 line-through">
-            ${originalPrice.toFixed(2)}
+      {/* Location Tag */}
+      <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-gray-500">
+        <HiOutlineMapPin className="h-3 w-3 shrink-0 text-gray-400" />
+        <span className="truncate">{locationLabel}</span>
+        {isContactSellerListing(item) && item.isNegotiable && (
+          <span className="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+            Negotiable
+          </span>
+        )}
+      </p>
+
+      {/* Price & Compare Trigger */}
+      <div className="mt-2 flex items-center justify-between gap-2 text-sm">
+        <div className="flex items-baseline gap-1.5">
+          <p className="font-bold tracking-tight text-gray-900">
+            {formatPrice(price, item.currency || "USD")}
+            {isBookingListing(item) && item.pricingModel === "hourly" ? "/hr" : ""}
           </p>
+          {originalPrice && originalPrice > price && (
+            <p className="text-xs text-gray-400 line-through">
+              {formatPrice(originalPrice, item.currency || "USD")}
+            </p>
+          )}
+        </div>
+
+        {!isBookingListing(item) && (
+          <button
+            type="button"
+            onClick={() => toggleCompare(item)}
+            aria-pressed={comparing}
+            aria-label={
+              comparing
+                ? `Remove ${item.name} from compare`
+                : `Add ${item.name} to compare`
+            }
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+              comparing
+                ? "bg-slate-900 text-white"
+                : "border border-gray-200 text-gray-600 hover:border-black hover:text-black"
+            }`}
+          >
+            <HiOutlineScale className="h-3 w-3" />
+            {comparing ? "Compared" : "Compare"}
+          </button>
         )}
       </div>
     </article>

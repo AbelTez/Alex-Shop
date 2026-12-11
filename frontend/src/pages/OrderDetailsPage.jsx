@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   HiOutlineArrowPath,
   HiOutlineCheckCircle,
@@ -8,12 +8,11 @@ import {
 import { IoMdClose } from "react-icons/io";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { API_STORAGE_KEYS, STORAGE_SYNC_EVENT } from "../api/mockClient";
-import * as ordersApi from "../api/ordersApi";
 import { useAuth } from "../context/authContext";
 import { useCart } from "../context/cartContext";
 import { useOrders } from "../context/orderContext";
 import { useProducts } from "../context/productContext";
+import { useOrderByIdQuery } from "../hooks/queries/useOrdersQueries";
 import { useModalBehavior } from "../hooks/useModalBehavior";
 import { reorderOrderItems } from "../utils/reorderHelpers";
 
@@ -161,60 +160,14 @@ export default function OrderDetailsPage() {
   const { addItem, openDrawer } = useCart();
   const { cancelOrder, requestOrderReturn } = useOrders();
 
-  const [fetchedState, setFetchedState] = useState({
-    order: null,
-    loadedId: "",
-    error: null,
-  });
+  const orderQuery = useOrderByIdQuery(id);
   const [showTrackingDetail, setShowTrackingDetail] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
 
-  const isLoading = Boolean(id && fetchedState.loadedId !== id);
-
-  useEffect(() => {
-    if (!id) return undefined;
-    let active = true;
-    const controller = new AbortController();
-
-    const loadOrder = (delayMs, signal) =>
-      ordersApi
-        .getOrderById(id, { delayMs, signal })
-        .then((order) => {
-          if (!active) return;
-          setFetchedState({ order, loadedId: id, error: null });
-        })
-        .catch((err) => {
-          if (!active || err?.name === "AbortError") return;
-          setFetchedState({
-            order: null,
-            loadedId: id,
-            error: err?.message || "Order not found",
-          });
-        });
-
-    void loadOrder(150, controller.signal);
-
-    const handleSync = () => void loadOrder(0);
-    const handleStorage = (e) => {
-      if (e.key === API_STORAGE_KEYS.ORDERS) handleSync();
-    };
-    const handleInTab = (e) => {
-      if (e.detail?.key === API_STORAGE_KEYS.ORDERS) handleSync();
-    };
-
-    window.addEventListener("storage", handleStorage);
-    window.addEventListener(STORAGE_SYNC_EVENT, handleInTab);
-
-    return () => {
-      active = false;
-      controller.abort();
-      window.removeEventListener("storage", handleStorage);
-      window.removeEventListener(STORAGE_SYNC_EVENT, handleInTab);
-    };
-  }, [id]);
-
-  const order = fetchedState.loadedId === id ? fetchedState.order : null;
+  const isLoading = Boolean(id && orderQuery.isPending);
+  const order = orderQuery.data || null;
+  const orderError = orderQuery.error?.message || "";
 
   if (isLoading) {
     return (
@@ -233,7 +186,7 @@ export default function OrderDetailsPage() {
       <div className="mx-auto max-w-2xl px-6 py-20 text-center">
         <h2 className="text-2xl font-bold text-gray-900">Order not found</h2>
         <p className="mt-2 text-sm text-gray-500">
-          {fetchedState.error || "We could not locate that order reference."}
+          {orderError || "We could not locate that order reference."}
         </p>
         <Link
           to="/my-orders"

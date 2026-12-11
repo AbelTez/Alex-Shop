@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { FiTrash2 } from "react-icons/fi";
 import { toast } from "sonner";
 import * as authApi from "../../api/authApi";
-import { API_STORAGE_KEYS, STORAGE_SYNC_EVENT } from "../../api/mockClient";
 import { useAuth } from "../../context/authContext";
+import { useUsersQuery } from "../../hooks/queries/useAuthQueries";
+import { queryKeys } from "../../lib/queryClient";
 
 export default function UserManagement() {
   const { user: currentAdmin } = useAuth();
-  const [users, setUsers] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const usersQuery = useUsersQuery();
+  const users = usersQuery.data || [];
+  const isLoading = usersQuery.isPending;
 
   const [formData, setFormData] = useState({
     name: "",
@@ -18,55 +22,17 @@ export default function UserManagement() {
   });
   const [isCreating, setIsCreating] = useState(false);
 
-  const fetchUsers = useCallback((delayMs = 0) => {
-    return authApi
-      .getUsers({ delayMs })
-      .then((list) => {
-        setUsers(list);
-        setIsLoading(false);
-      })
-      .catch(() => setIsLoading(false));
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-
-    authApi
-      .getUsers({ delayMs: 120, signal: controller.signal })
-      .then((list) => {
-        if (!active) return;
-        setUsers(list);
-        setIsLoading(false);
-      })
-      .catch(() => {
-        if (active) setIsLoading(false);
-      });
-
-    const handleSync = () => void fetchUsers(0);
-    const handleStorage = (e) => {
-      if (e.key === API_STORAGE_KEYS.USERS) handleSync();
-    };
-    const handleInTab = (e) => {
-      if (e.detail?.key === API_STORAGE_KEYS.USERS) handleSync();
-    };
-
-    window.addEventListener("storage", handleStorage);
-    window.addEventListener(STORAGE_SYNC_EVENT, handleInTab);
-
-    return () => {
-      active = false;
-      controller.abort();
-      window.removeEventListener("storage", handleStorage);
-      window.removeEventListener(STORAGE_SYNC_EVENT, handleInTab);
-    };
-  }, [fetchUsers]);
+  const invalidateUsers = () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.auth.users });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.auth.me });
+  };
 
   const handleCreateUser = async (event) => {
     event.preventDefault();
     setIsCreating(true);
     try {
       await authApi.adminCreateUser(formData);
+      invalidateUsers();
       setFormData({ name: "", email: "", password: "", role: "customer" });
       toast.success("User created!");
     } catch (err) {
@@ -79,6 +45,7 @@ export default function UserManagement() {
   const handleRoleChange = async (userId, role) => {
     try {
       await authApi.updateUserRole(userId, role);
+      invalidateUsers();
       toast.success("User role updated.");
     } catch (err) {
       toast.error(err?.message || "Could not update role.");
@@ -88,6 +55,7 @@ export default function UserManagement() {
   const handleDeleteUser = async (target) => {
     try {
       await authApi.deleteUser(target._id);
+      invalidateUsers();
       toast.info(`${target.name} removed.`);
     } catch (err) {
       toast.error(err?.message || "Could not delete user.");

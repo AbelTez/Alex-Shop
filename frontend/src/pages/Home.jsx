@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import Hero from "../components/Layout/Hero";
+import VerticalsShowcase from "../components/Marketplace/VerticalsShowcase";
 import GenderCollectionSection from "../components/Product/GenderCollectionSection";
 import NewArrivals from "../components/Product/NewArrivals";
 import ProductDetails from "../components/Product/ProductDetails";
@@ -49,6 +50,7 @@ export default function Home() {
   return (
     <div>
       <Hero />
+      <VerticalsShowcase />
       <GenderCollectionSection />
       <NewArrivals />
 

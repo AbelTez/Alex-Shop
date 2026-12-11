@@ -8,11 +8,13 @@ import { IoMdClose } from "react-icons/io";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useCart } from "../../context/cartContext";
+import { useMarketplace } from "../../context/marketplaceContext";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
 import CartContents from "../Cart/CartContents";
 
 export default function CartDrawer() {
   const navigate = useNavigate();
+  const { formatPrice } = useMarketplace();
   const {
     items,
     itemCount,
@@ -234,26 +236,26 @@ export default function CartDrawer() {
             <div className="mb-4 space-y-1.5 text-sm">
               <div className="flex justify-between text-gray-600">
                 <span>Subtotal</span>
-                <span>${subtotal.toFixed(2)}</span>
+                <span>{formatPrice(subtotal)}</span>
               </div>
 
               {discountAmount > 0 && (
                 <div className="flex justify-between text-emerald-700">
                   <span>Discount ({appliedCoupon?.code})</span>
-                  <span>-${discountAmount.toFixed(2)}</span>
+                  <span>-{formatPrice(discountAmount)}</span>
                 </div>
               )}
 
               <div className="flex justify-between text-gray-600">
                 <span>Estimated Shipping</span>
                 <span>
-                  {shippingCost === 0 ? "Free" : `$${shippingCost.toFixed(2)}`}
+                  {shippingCost === 0 ? "Free" : formatPrice(shippingCost)}
                 </span>
               </div>
 
               <div className="flex justify-between border-t border-gray-100 pt-2 text-base font-bold text-gray-900">
                 <span>Estimated Total</span>
-                <span>${total.toFixed(2)}</span>
+                <span>{formatPrice(total)}</span>
               </div>
             </div>
 

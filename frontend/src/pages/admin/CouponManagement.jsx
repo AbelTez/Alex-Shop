@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { FiTrash2 } from "react-icons/fi";
 import { toast } from "sonner";
-import * as couponsApi from "../../api/couponsApi";
-import { API_STORAGE_KEYS, STORAGE_SYNC_EVENT } from "../../api/mockClient";
+import {
+  useCouponMutations,
+  useCouponsQuery,
+} from "../../hooks/queries/useCouponsQueries";
 
 export default function CouponManagement() {
-  const [coupons, setCoupons] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const couponsQuery = useCouponsQuery();
+  const coupons = couponsQuery.data || [];
+  const isLoading = couponsQuery.isPending;
+  const { createCouponMutation, toggleCouponMutation, deleteCouponMutation } =
+    useCouponMutations();
 
   const [formData, setFormData] = useState({
     code: "",
@@ -17,55 +22,11 @@ export default function CouponManagement() {
   });
   const [isCreating, setIsCreating] = useState(false);
 
-  const loadCoupons = useCallback((delayMs = 0) => {
-    return couponsApi
-      .getCoupons({ delayMs })
-      .then((list) => {
-        setCoupons(list);
-        setIsLoading(false);
-      })
-      .catch(() => setIsLoading(false));
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-
-    couponsApi
-      .getCoupons({ delayMs: 120, signal: controller.signal })
-      .then((list) => {
-        if (!active) return;
-        setCoupons(list);
-        setIsLoading(false);
-      })
-      .catch(() => {
-        if (active) setIsLoading(false);
-      });
-
-    const handleSync = () => void loadCoupons(0);
-    const handleStorage = (e) => {
-      if (e.key === API_STORAGE_KEYS.COUPONS) handleSync();
-    };
-    const handleInTab = (e) => {
-      if (e.detail?.key === API_STORAGE_KEYS.COUPONS) handleSync();
-    };
-
-    window.addEventListener("storage", handleStorage);
-    window.addEventListener(STORAGE_SYNC_EVENT, handleInTab);
-
-    return () => {
-      active = false;
-      controller.abort();
-      window.removeEventListener("storage", handleStorage);
-      window.removeEventListener(STORAGE_SYNC_EVENT, handleInTab);
-    };
-  }, [loadCoupons]);
-
   const handleCreate = async (event) => {
     event.preventDefault();
     setIsCreating(true);
     try {
-      await couponsApi.createCoupon({
+      await createCouponMutation.mutateAsync({
         code: formData.code,
         type: formData.type,
         value:
@@ -90,7 +51,7 @@ export default function CouponManagement() {
 
   const handleToggle = async (coupon) => {
     try {
-      await couponsApi.toggleCoupon(coupon._id);
+      await toggleCouponMutation.mutateAsync(coupon._id);
       toast.success(
         `${coupon.code} is now ${coupon.active ? "inactive" : "active"}.`,
       );
@@ -101,7 +62,7 @@ export default function CouponManagement() {
 
   const handleDelete = async (coupon) => {
     try {
-      await couponsApi.deleteCoupon(coupon._id);
+      await deleteCouponMutation.mutateAsync(coupon._id);
       toast.info(`Deleted ${coupon.code}.`);
     } catch (err) {
       toast.error(err?.message || "Could not delete promo code.");

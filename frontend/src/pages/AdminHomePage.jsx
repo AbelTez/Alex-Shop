@@ -1,48 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { API_STORAGE_KEYS, STORAGE_SYNC_EVENT } from "../api/mockClient";
-import * as productsApi from "../api/productsApi";
 import { useOrders } from "../context/orderContext";
 import { useProducts } from "../context/productContext";
+import { useInventoryLogsQuery } from "../hooks/queries/useListingsQueries";
 import { computeAdminMetrics } from "../utils/adminHelpers";
 
 export default function AdminHomePage() {
   const { products, isLoading: isProductsLoading } = useProducts();
   const { orders, isLoading: isOrdersLoading } = useOrders();
-  const [inventoryLogs, setInventoryLogs] = useState([]);
-
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-
-    const loadLogs = (delayMs, signal) =>
-      productsApi
-        .getInventoryLogs({ delayMs, signal })
-        .then((logs) => {
-          if (active) setInventoryLogs(logs);
-        })
-        .catch(() => {});
-
-    void loadLogs(100, controller.signal);
-
-    const handleSync = () => void loadLogs(0);
-    const handleStorage = (e) => {
-      if (e.key === API_STORAGE_KEYS.INVENTORY_LOGS) handleSync();
-    };
-    const handleInTab = (e) => {
-      if (e.detail?.key === API_STORAGE_KEYS.INVENTORY_LOGS) handleSync();
-    };
-
-    window.addEventListener("storage", handleStorage);
-    window.addEventListener(STORAGE_SYNC_EVENT, handleInTab);
-
-    return () => {
-      active = false;
-      controller.abort();
-      window.removeEventListener("storage", handleStorage);
-      window.removeEventListener(STORAGE_SYNC_EVENT, handleInTab);
-    };
-  }, []);
+  const inventoryLogsQuery = useInventoryLogsQuery();
+  const inventoryLogs = inventoryLogsQuery.data || [];
 
   const metrics = useMemo(
     () => computeAdminMetrics(products, orders, 5),
