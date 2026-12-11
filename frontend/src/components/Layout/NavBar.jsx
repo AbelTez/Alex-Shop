@@ -13,6 +13,7 @@ import SearchBar from "../Common/SearchBar";
 import myLogo from "../../assets/images/logo.webp";
 import { useAuth } from "../../context/authContext";
 import { useCart } from "../../context/cartContext";
+import { useMarketplace } from "../../context/marketplaceContext";
 import { useWishlist } from "../../context/wishlistContext";
 import { useChatThreadsQuery } from "../../hooks/queries/useChatQueries";
 import { useModalBehavior } from "../../hooks/useModalBehavior";
@@ -23,6 +24,7 @@ export default function NavBar() {
   const [navDrawerOpen, setNavDrawerOpen] = useState(false);
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const { itemCount, toggleDrawer } = useCart();
+  const { t } = useMarketplace();
   const { wishlistCount } = useWishlist();
   const chatThreadsQuery = useChatThreadsQuery();
   const unreadMessagesCount = (chatThreadsQuery.data || []).reduce(
@@ -51,13 +53,13 @@ export default function NavBar() {
   };
 
   const navLinks = [
-    { name: "All", path: "/collections/all" },
-    { name: "Men", path: "/collections/men" },
-    { name: "Women", path: "/collections/women" },
-    { name: "Phones", path: "/collections/smartphones" },
-    { name: "Cars", path: "/collections/cars" },
-    { name: "Plumbing", path: "/collections/plumbing" },
-    { name: "Sell", path: "/become-seller" },
+    { name: t("nav.all"), path: "/collections/all" },
+    { name: t("nav.men"), path: "/collections/men" },
+    { name: t("nav.women"), path: "/collections/women" },
+    { name: t("nav.phones"), path: "/collections/smartphones" },
+    { name: t("nav.cars"), path: "/collections/cars" },
+    { name: t("nav.plumbing"), path: "/collections/plumbing" },
+    { name: t("nav.sell"), path: "/become-seller" },
   ];
 
   const userInitial = user?.name ? user.name.trim()[0]?.toUpperCase() : "";
@@ -105,7 +107,7 @@ export default function NavBar() {
                 to="/admin"
                 className="rounded bg-black px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-gray-800"
               >
-                Admin
+                {t("nav.admin")}
               </Link>
             )}
 
@@ -124,12 +126,12 @@ export default function NavBar() {
             ) : (
               <Link
                 to="/login"
-                aria-label="Sign in to account"
+                aria-label={t("nav.signIn")}
                 className="flex items-center gap-1 rounded-full p-2 text-sm font-medium text-gray-700 transition duration-300 hover:bg-gray-100 hover:text-rabbit-red"
               >
                 <HiOutlineUser className="h-6 w-6" />
                 <span className="hidden text-xs font-semibold lg:inline">
-                  Sign In
+                  {t("nav.signIn")}
                 </span>
               </Link>
             )}
@@ -137,7 +139,7 @@ export default function NavBar() {
             {/* Messages Inbox */}
             <Link
               to="/messages"
-              aria-label={`Open messages (${unreadMessagesCount} unread)`}
+              aria-label={`${t("nav.messages")} (${unreadMessagesCount} unread)`}
               className="relative rounded-full p-2 text-gray-700 transition duration-300 hover:bg-gray-100 hover:text-rabbit-red"
             >
               <HiOutlineChatBubbleLeftRight className="h-6 w-6" />
@@ -151,7 +153,7 @@ export default function NavBar() {
             {/* Wishlist */}
             <Link
               to="/wishlist"
-              aria-label={`Open wishlist (${wishlistCount} ${wishlistCount === 1 ? "item" : "items"})`}
+              aria-label={`${t("nav.wishlist")} (${wishlistCount} ${wishlistCount === 1 ? "item" : "items"})`}
               className="relative rounded-full p-2 text-gray-700 transition duration-300 hover:bg-gray-100 hover:text-rabbit-red"
             >
               <HiOutlineHeart className="h-6 w-6" />
@@ -166,7 +168,7 @@ export default function NavBar() {
             <button
               type="button"
               onClick={toggleDrawer}
-              aria-label={`Open shopping cart (${itemCount} ${itemCount === 1 ? "item" : "items"})`}
+              aria-label={`${t("nav.cart")} (${itemCount} ${itemCount === 1 ? "item" : "items"})`}
               className="relative rounded-full p-2 text-gray-700 transition duration-300 hover:bg-gray-100 hover:text-rabbit-red"
             >
               <HiOutlineShoppingBag className="h-6 w-6" />
@@ -290,7 +292,7 @@ export default function NavBar() {
                   onClick={closeNavDrawer}
                   className="rounded-lg bg-black px-4 py-2.5 text-center text-sm font-semibold text-white"
                 >
-                  Sign In
+                  {t("nav.signIn")}
                 </Link>
                 <Link
                   to="/register"

@@ -91,6 +91,18 @@ export default function Collection() {
     [data, error],
   );
 
+  // A boosted listing also matches the organic query, so it would otherwise
+  // render twice on the same screen. Hide the duplicate from the grid while
+  // leaving `total`, pagination and facet counts untouched — those stay organic
+  // so the badge counts remain exact.
+  const organicItems = useMemo(() => {
+    const promotedIds = new Set(
+      resultState.promotedItems.map((item) => item._id),
+    );
+    if (promotedIds.size === 0) return resultState.items;
+    return resultState.items.filter((item) => !promotedIds.has(item._id));
+  }, [resultState.items, resultState.promotedItems]);
+
   const toggleSideBar = () => {
     setIsSideBarOpen((prev) => !prev);
   };
@@ -388,7 +400,7 @@ export default function Collection() {
               </section>
             )}
 
-            <ProductGrid products={resultState.items} isLoading={isLoading} />
+            <ProductGrid products={organicItems} isLoading={isLoading} />
 
             {!isLoading && resultState.totalPages > 1 && (
               <nav

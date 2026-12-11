@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { toast } from "sonner";
 import { useAuth } from "../../context/authContext";
 import { useCart } from "../../context/cartContext";
+import { useMarketplace } from "../../context/marketplaceContext";
 import { useOrders } from "../../context/orderContext";
 import { useChatThreadByIdQuery } from "../../hooks/queries/useChatQueries";
 import {
@@ -53,6 +54,7 @@ function CheckoutForm({
     clearCart,
   } = useCart();
   const { placeOrder } = useOrders();
+  const { t } = useMarketplace();
   const hasTrackedBeginCheckout = useRef(false);
 
   const activeItems = overrideItems || items;
@@ -944,10 +946,12 @@ function CheckoutForm({
           {/* Payment Method */}
           <section className="rounded-2xl border border-gray-200 bg-white p-6">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-gray-900">Payment</h2>
+              <h2 className="text-lg font-bold text-gray-900">
+                {t("checkout.paymentHeading")}
+              </h2>
               <span className="inline-flex items-center gap-1 text-xs text-gray-500">
                 <FaLock className="h-3 w-3" />
-                Encrypted checkout
+                {t("checkout.encrypted")}
               </span>
             </div>
 
@@ -1120,8 +1124,8 @@ function CheckoutForm({
                     : paymentMethod === "paypal"
                       ? `Continue to PayPal ($${summary.total.toFixed(2)})`
                       : agreedOfferContext
-                        ? `Pay Agreed Price in Escrow ($${summary.total.toFixed(2)})`
-                        : `Place Order ($${summary.total.toFixed(2)})`}
+                        ? `${t("checkout.payAgreedPrice")} ($${summary.total.toFixed(2)})`
+                        : `${t("checkout.placeOrder")} ($${summary.total.toFixed(2)})`}
                 </button>
               )}
             </div>

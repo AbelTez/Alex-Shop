@@ -58,8 +58,11 @@ export function toEthiopianDate(input: Date | string): EthiopianDateParts {
   const fourYearCycles = Math.floor(daysSinceEpoch / 1461);
   const rem = ((daysSinceEpoch % 1461) + 1461) % 1461;
 
-  let yearInCycle = 0;
-  let dayOfYear = 0;
+  // An Ethiopian year is a leap year when `year % 4 === 3`, which is the third
+  // year of each cycle (yearInCycle 2). So the cycle runs 365 + 365 + 366 + 365,
+  // and only that third year reaches Pagume 6.
+  let yearInCycle: number;
+  let dayOfYear: number;
   if (rem < 365) {
     yearInCycle = 0;
     dayOfYear = rem;
@@ -67,7 +70,6 @@ export function toEthiopianDate(input: Date | string): EthiopianDateParts {
     yearInCycle = 1;
     dayOfYear = rem - 365;
   } else if (rem < 1096) {
-    // Year 3 in each 4-year cycle has 366 days (Pagume 6)
     yearInCycle = 2;
     dayOfYear = rem - 730;
   } else {

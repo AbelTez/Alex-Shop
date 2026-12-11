@@ -27,7 +27,7 @@ export interface StoredUserRecord {
 
 export type PublicUser = Omit<StoredUserRecord, "password">;
 
-const SEED_USERS: StoredUserRecord[] = [
+export const SEED_USERS: StoredUserRecord[] = [
   {
     _id: "usr-customer-1",
     name: "Guest Shopper",
@@ -46,6 +46,31 @@ const SEED_USERS: StoredUserRecord[] = [
         postalCode: "10001",
         country: "United States",
         phone: "+1-555-0101",
+        isDefault: true,
+      },
+    ],
+  },
+  {
+    // Owner of "Bole Tech Hub" (seller-techpulse). Without this account the
+    // seller dashboard has no signed-in owner and falls back to an arbitrary
+    // store, so the merchant flows cannot be demonstrated.
+    _id: "usr-seller-tech",
+    name: "Dawit Mekonnen",
+    email: "seller@rabbitstore.com",
+    password: "seller123",
+    role: "customer",
+    createdAt: "2026-10-01T10:00:00.000Z",
+    addresses: [
+      {
+        _id: "addr-seller-1",
+        label: "Showroom",
+        firstName: "Dawit",
+        lastName: "Mekonnen",
+        address: "Bole Medhanialem, Shop 14",
+        city: "Addis Ababa",
+        postalCode: "1000",
+        country: "Ethiopia",
+        phone: "+251-911-204466",
         isDefault: true,
       },
     ],

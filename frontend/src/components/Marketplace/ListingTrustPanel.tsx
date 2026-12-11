@@ -72,7 +72,7 @@ const TRUST_CONTENT_BY_FLOW: Record<FulfillmentType, TrustContent> = {
 export default function ListingTrustPanel({ listing }: { listing: Listing }) {
   const { user } = useAuth();
   const { publishedProducts } = useProducts();
-  const { formatPrice } = useMarketplace();
+  const { formatPrice, t } = useMarketplace();
   const { openThreadMutation } = useChatMutations();
 
   const [legendOpen, setLegendOpen] = useState(false);
@@ -142,7 +142,7 @@ export default function ListingTrustPanel({ listing }: { listing: Listing }) {
                 </Link>
               ) : (
                 <span className="text-sm font-bold text-slate-900">
-                  {seller?.storeName || listing.brand || "Verified Seller"}
+                  {seller?.storeName || listing.brand || t("trust.verifiedSeller")}
                 </span>
               )}
               {seller?.verified && (
@@ -158,7 +158,7 @@ export default function ListingTrustPanel({ listing }: { listing: Listing }) {
                 className="inline-flex items-center gap-0.5 rounded-full border border-black/15 bg-white/75 px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-white"
               >
                 <HiOutlineInformationCircle className="h-3 w-3" />
-                What badges guarantee
+                {t("trust.legendBtn")}
                 <HiOutlineChevronDown
                   className={`h-3 w-3 transition-transform ${
                     legendOpen ? "rotate-180" : ""
@@ -281,7 +281,7 @@ export default function ListingTrustPanel({ listing }: { listing: Listing }) {
             className="inline-flex items-center gap-1.5 rounded-xl bg-black px-3.5 py-2 text-xs font-bold text-white hover:bg-gray-800 disabled:opacity-50"
           >
             <HiOutlineChatBubbleLeftRight className="h-4 w-4" />
-            {openThreadMutation.isPending ? "Opening..." : "Message Seller"}
+            {openThreadMutation.isPending ? "Opening..." : t("trust.messageSeller")}
           </button>
 
           <button
@@ -290,7 +290,7 @@ export default function ListingTrustPanel({ listing }: { listing: Listing }) {
             className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 underline-offset-2 hover:text-red-700 hover:underline"
           >
             <HiOutlineFlag className="h-3.5 w-3.5" />
-            Report listing
+            {t("trust.reportListing")}
           </button>
         </div>
       </aside>
