@@ -34,6 +34,17 @@ export const queryKeys = {
   coupons: {
     all: ["coupons"] as const,
   },
+  monetization: {
+    all: ["monetization"] as const,
+    dashboard: ["monetization", "dashboard"] as const,
+    commissionRules: ["monetization", "commission-rules"] as const,
+    boosts: ["monetization", "boosts"] as const,
+    payouts: ["monetization", "payouts"] as const,
+  },
+  moderation: {
+    all: ["moderation"] as const,
+    queue: ["moderation", "queue"] as const,
+  },
 };
 
 export function createAppQueryClient(): QueryClient {
@@ -63,6 +74,12 @@ const STORAGE_KEY_INVALIDATIONS: Readonly<
   [API_STORAGE_KEYS.ORDERS]: [queryKeys.orders.all, queryKeys.listings.all],
   [API_STORAGE_KEYS.AUTH_SESSION]: [queryKeys.auth.me],
   [API_STORAGE_KEYS.USERS]: [queryKeys.auth.users, queryKeys.auth.me],
+  [API_STORAGE_KEYS.SELLERS]: [["sellers"], ["monetization"], ["moderation"], queryKeys.listings.all],
+  [API_STORAGE_KEYS.COMMISSION_RULES]: [["monetization"], ["sellers"], queryKeys.listings.all],
+  [API_STORAGE_KEYS.BOOST_PURCHASES]: [["monetization"], ["sellers"], queryKeys.listings.all],
+  [API_STORAGE_KEYS.SUBSCRIPTIONS]: [["monetization"], ["sellers"], queryKeys.listings.all],
+  [API_STORAGE_KEYS.PAYOUT_REQUESTS]: [["monetization"], ["sellers"]],
+  [API_STORAGE_KEYS.MODERATION_AUDIT]: [["moderation"], queryKeys.listings.all],
   [API_STORAGE_KEYS.COUPONS]: [queryKeys.coupons.all],
   [API_STORAGE_KEYS.REVIEWS]: [["reviews"], queryKeys.listings.all],
   [API_STORAGE_KEYS.OFFERS]: [["offers"]],

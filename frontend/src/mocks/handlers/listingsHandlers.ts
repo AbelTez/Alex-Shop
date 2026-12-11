@@ -1,8 +1,8 @@
 import { http, HttpResponse } from "msw";
 import { API_STORAGE_KEYS } from "../../api/client.ts";
 import { getFilterableAttributesForCategory } from "../../data/attributeRegistry.ts";
-import { SEED_LISTINGS } from "../../data/listings.ts";
 import { MARKETPLACE_LOCATIONS, matchesListingLocation } from "../../data/locations.ts";
+import { getBoostTierWeight, isBoostCurrentlyActive } from "../../data/monetization.ts";
 import { getCategoryById } from "../../data/taxonomy.ts";
 import {
   isBookingListing,
@@ -28,6 +28,11 @@ import {
   readMockStore,
   writeMockStore,
 } from "../storage.ts";
+import {
+  attachActiveBoostsToListings,
+  loadInitialListingsWithDrafts,
+  validateSellerPublishingCap,
+} from "./monetizationStore.ts";
 
 interface InventoryLogEntry {
   id: string;
@@ -57,8 +62,7 @@ interface QueryFilterParams {
 }
 
 function loadListings(): Listing[] {
-  const stored = readMockStore<unknown[]>(API_STORAGE_KEYS.LISTINGS, SEED_LISTINGS);
-  return stored.map(normalizeListingRecord);
+  return attachActiveBoostsToListings(loadInitialListingsWithDrafts());
 }
 
 function saveListings(listings: Listing[]): Listing[] {
@@ -456,8 +460,25 @@ export const listingsHandlers = [
     const startIndex = (safePage - 1) * safeLimit;
     const paginatedItems = sorted.slice(startIndex, startIndex + safeLimit);
 
+    // Keep promoted placements in a separate list so organic counts, pagination,
+    // and disjunctive facet badges remain mathematically invariant.
+    const promotedItems = baseListings
+      .filter(
+        (listing) =>
+          listing.status === "published" &&
+          isBoostCurrentlyActive(listing.activeBoost) &&
+          matchesListingFilters(listing, activeFilters),
+      )
+      .sort(
+        (a, b) =>
+          getBoostTierWeight(b.activeBoost?.tier) -
+          getBoostTierWeight(a.activeBoost?.tier),
+      )
+      .slice(0, 3);
+
     return HttpResponse.json({
       items: paginatedItems,
+      promotedItems,
       total: sorted.length,
       page: safePage,
       limit: safeLimit,
@@ -536,9 +557,31 @@ export const listingsHandlers = [
       );
     }
 
-    const id = String(payload._id || `lst-${Date.now()}`);
+    const { adminOverride: rawAdminOverride, ...cleanPayload } = payload;
+    const targetStatus = String(cleanPayload.status || "draft");
+    const targetSellerId = String(cleanPayload.sellerId || "seller-rabbit");
+    const capCheck = validateSellerPublishingCap({
+      listings,
+      sellerId: targetSellerId,
+      targetStatus,
+      adminOverride: Boolean(rawAdminOverride),
+    });
+    if (!capCheck.allowed) {
+      return HttpResponse.json(
+        {
+          message: `Starter Free plan limit reached (${capCheck.currentCount}/${capCheck.limit} active listings). Upgrade to Merchant Pro or save as draft.`,
+          code: "PLAN_LIMIT_REACHED",
+          currentCount: capCheck.currentCount,
+          limit: capCheck.limit,
+          planTier: capCheck.planTier,
+        },
+        { status: 402 },
+      );
+    }
+
+    const id = String(cleanPayload._id || `lst-${Date.now()}`);
     const slug =
-      String(payload.slug || "") ||
+      String(cleanPayload.slug || "") ||
       name
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
@@ -546,6 +589,8 @@ export const listingsHandlers = [
 
     const newListing = normalizeListingRecord({
       status: "draft",
+      moderationStatus:
+        targetStatus === "published" ? "approved" : "pending_review",
       rating: 0,
       numReviews: 0,
       popularityScore: 50,
@@ -553,9 +598,9 @@ export const listingsHandlers = [
       isBestSeller: false,
       careInstructions: [],
       tags: [],
-      ...payload,
+      ...cleanPayload,
       fulfillmentType,
-      categoryId: categoryNode?.id || String(payload.categoryId || "top-wear"),
+      categoryId: categoryNode?.id || String(cleanPayload.categoryId || "top-wear"),
       category: categoryNode?.name || categoryLabel,
       _id: id,
       slug,
@@ -587,9 +632,38 @@ export const listingsHandlers = [
     }
 
     const previous = listings[idx];
+    const { adminOverride: rawAdminOverride, ...cleanUpdates } = updates;
+    const nextStatus = String(cleanUpdates.status || previous.status);
+    if (previous.status !== "published" && nextStatus === "published") {
+      const capCheck = validateSellerPublishingCap({
+        listings,
+        sellerId: previous.sellerId || "seller-rabbit",
+        excludeListingId: previous._id,
+        targetStatus: nextStatus,
+        adminOverride: Boolean(rawAdminOverride),
+      });
+      if (!capCheck.allowed) {
+        return HttpResponse.json(
+          {
+            message: `Starter Free plan limit reached (${capCheck.currentCount}/${capCheck.limit} active listings). Upgrade to Merchant Pro or save as draft.`,
+            code: "PLAN_LIMIT_REACHED",
+            currentCount: capCheck.currentCount,
+            limit: capCheck.limit,
+            planTier: capCheck.planTier,
+          },
+          { status: 402 },
+        );
+      }
+    }
+
     const updated = normalizeListingRecord({
       ...previous,
-      ...updates,
+      ...cleanUpdates,
+      moderationStatus:
+        cleanUpdates.moderationStatus ||
+        (nextStatus === "published" && previous.status !== "published"
+          ? "approved"
+          : previous.moderationStatus),
       _id: previous._id,
     });
 

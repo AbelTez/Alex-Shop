@@ -101,8 +101,14 @@ export default function MarketplaceBar() {
           })}
         </div>
 
-        {/* Right: Currency Switcher + Comparison Trigger */}
+        {/* Right: Seller Studio, Currency Switcher & Comparison Trigger */}
         <div className="flex items-center gap-2.5">
+          <Link
+            to="/seller/dashboard"
+            className="hidden rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-800 transition hover:border-black sm:inline-flex"
+          >
+            Seller Hub
+          </Link>
           {compareIds.length > 0 && (
             <button
               type="button"

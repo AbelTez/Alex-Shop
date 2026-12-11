@@ -2,6 +2,11 @@ import { http, HttpResponse } from "msw";
 import { API_STORAGE_KEYS } from "../../api/client.ts";
 import { SEED_LISTINGS } from "../../data/listings.ts";
 import { isBuyNowListing, type Listing } from "../../types/listing.ts";
+import type { VendorSubOrder } from "../../types/seller.ts";
+import {
+  buildPersistedSubOrders,
+  splitCheckoutBySeller,
+} from "../../utils/checkoutHelpers.ts";
 import { getVariants } from "../../utils/listingHelpers.ts";
 import {
   applyMockDelay,
@@ -9,6 +14,7 @@ import {
   readMockStore,
   writeMockStore,
 } from "../storage.ts";
+import { loadCommissionRulesMap } from "./monetizationStore.ts";
 
 export interface OrderLineItem {
   productId: string;
@@ -19,6 +25,10 @@ export interface OrderLineItem {
   quantity: number;
   price: number;
   image: string;
+  sellerId?: string;
+  sellerName?: string;
+  sellerSlug?: string;
+  categoryId?: string;
 }
 
 export interface OrderRecord {
@@ -33,6 +43,7 @@ export interface OrderRecord {
   deliveredAt?: string;
   paymentMethod: string;
   shippingMethod: string;
+  shippingMethodId?: "standard" | "express" | string;
   trackingNumber: string;
   shippingAddress: {
     firstName: string;
@@ -44,6 +55,8 @@ export interface OrderRecord {
     phone?: string;
   };
   orderItems: OrderLineItem[];
+  subOrders?: VendorSubOrder[];
+  totalPlatformCommission?: number;
   subtotal: number;
   discount: number;
   shippingCost: number;
@@ -321,9 +334,77 @@ export const ordersHandlers = [
     }
 
     const orders = loadOrders();
+    const orderId = generateUniqueOrderId(orders);
+    const enrichedItems: OrderLineItem[] = payload.orderItems.map((item) => {
+      const listing = updatedListings.find((p) => p._id === item.productId);
+      return {
+        ...item,
+        sellerId: item.sellerId || listing?.sellerId || "seller-rabbit",
+        sellerName:
+          item.sellerName || listing?.seller?.storeName || "Rabbit Flagship",
+        sellerSlug: item.sellerSlug || listing?.seller?.slug,
+        categoryId: item.categoryId || listing?.categoryId,
+      };
+    });
+
+    const computedSplits = splitCheckoutBySeller({
+      items: enrichedItems.map((item) => ({
+        sku: item.sku,
+        productId: item.productId,
+        slug: item.productId,
+        name: item.name,
+        brand: "",
+        sellerId: item.sellerId,
+        sellerName: item.sellerName,
+        sellerSlug: item.sellerSlug,
+        categoryId: item.categoryId,
+        color: item.color,
+        size: item.size,
+        price: item.price,
+        originalPrice: null,
+        maxStock: 99,
+        image: item.image,
+        quantity: item.quantity,
+        isUnavailable: false,
+        unavailableReason: "",
+      })),
+      appliedCoupon:
+        Number(payload.discount) > 0
+          ? {
+              _id: "applied",
+              code: "PROMO",
+              type: "fixed",
+              value: Number(payload.discount),
+            }
+          : null,
+      shippingMethodId:
+        payload.shippingMethodId ||
+        (String(payload.shippingMethod || "")
+          .toLowerCase()
+          .includes("express")
+          ? "express"
+          : "standard"),
+      country: payload.shippingAddress?.country || "",
+      commissionOverrides: loadCommissionRulesMap(),
+    });
+
+    const subOrders = buildPersistedSubOrders(
+      orderId,
+      computedSplits,
+      payload.status || "Processing",
+    );
+    const totalPlatformCommission = Number(
+      subOrders
+        .reduce((sum, s) => sum + s.platformCommission, 0)
+        .toFixed(2),
+    );
+
     const newOrder: OrderRecord = {
       ...(payload as OrderRecord),
-      _id: generateUniqueOrderId(orders),
+      _id: orderId,
+      orderItems: enrichedItems,
+      subOrders,
+      totalPlatformCommission,
       createdAt: new Date().toISOString(),
       status: payload.status || "Processing",
       isDelivered: false,
@@ -530,4 +611,58 @@ export const ordersHandlers = [
     saveOrders(nextOrders);
     return HttpResponse.json(updated);
   }),
+
+  http.patch(
+    "/api/orders/:id/sub-orders/:subOrderId/status",
+    async ({ params, request }) => {
+      await applyMockDelay(request);
+      const body = (await request.json()) as { status: string };
+      const orders = loadOrders();
+      const idx = orders.findIndex((item) => item._id === params.id);
+      if (idx === -1) {
+        return HttpResponse.json(
+          { message: "Order not found", code: "ORDER_NOT_FOUND" },
+          { status: 404 },
+        );
+      }
+
+      const order = orders[idx];
+      const existingSubs = order.subOrders || [];
+      const subIdx = existingSubs.findIndex((s) => s._id === params.subOrderId);
+      if (subIdx === -1) {
+        return HttpResponse.json(
+          { message: "Sub-order not found", code: "ORDER_NOT_FOUND" },
+          { status: 404 },
+        );
+      }
+
+      const nextSubs = [...existingSubs];
+      nextSubs[subIdx] = { ...nextSubs[subIdx], status: body.status };
+
+      const allDelivered = nextSubs.every((s) => s.status === "Delivered");
+      const anyShipped = nextSubs.some(
+        (s) => s.status === "Shipped" || s.status === "Delivered",
+      );
+      const aggregateStatus = allDelivered
+        ? "Delivered"
+        : anyShipped
+          ? "Shipped"
+          : order.status;
+
+      const updated: OrderRecord = {
+        ...order,
+        subOrders: nextSubs,
+        status: aggregateStatus,
+        isDelivered: allDelivered,
+        deliveredAt: allDelivered
+          ? order.deliveredAt || new Date().toISOString()
+          : order.deliveredAt,
+      };
+
+      const nextOrders = [...orders];
+      nextOrders[idx] = updated;
+      saveOrders(nextOrders);
+      return HttpResponse.json(updated);
+    },
+  ),
 ];

@@ -50,6 +50,7 @@ export default function NavBar() {
     { name: "Phones", path: "/collections/smartphones" },
     { name: "Cars", path: "/collections/cars" },
     { name: "Plumbing", path: "/collections/plumbing" },
+    { name: "Sell", path: "/become-seller" },
   ];
 
   const userInitial = user?.name ? user.name.trim()[0]?.toUpperCase() : "";

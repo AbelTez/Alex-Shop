@@ -81,6 +81,7 @@ export default function Collection() {
   const resultState = useMemo(
     () => ({
       items: data?.items || [],
+      promotedItems: data?.promotedItems || [],
       total: data?.total ?? 0,
       page: data?.page ?? 1,
       totalPages: data?.totalPages ?? 1,
@@ -360,6 +361,33 @@ export default function Collection() {
           </div>
         ) : (
           <>
+            {!isLoading && resultState.promotedItems.length > 0 && (
+              <section
+                aria-label="Promoted listings"
+                className="mb-7 rounded-2xl border border-amber-200/80 bg-amber-50/25 p-4"
+              >
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-950">
+                        Promoted
+                      </span>
+                      <h3 className="text-sm font-bold text-gray-900">
+                        Spotlighted in this view
+                      </h3>
+                    </div>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      Sponsored placements matching your active filters. Organic counts and sort below remain exact.
+                    </p>
+                  </div>
+                </div>
+                <ProductGrid
+                  products={resultState.promotedItems}
+                  isPromotedGrid
+                />
+              </section>
+            )}
+
             <ProductGrid products={resultState.items} isLoading={isLoading} />
 
             {!isLoading && resultState.totalPages > 1 && (

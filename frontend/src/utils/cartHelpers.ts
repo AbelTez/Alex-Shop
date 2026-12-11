@@ -20,6 +20,8 @@ export interface CartItem {
   brand: string;
   sellerId?: string;
   sellerName?: string;
+  sellerSlug?: string;
+  categoryId?: string;
   color: string;
   size: string;
   price: number;
@@ -75,8 +77,10 @@ export function buildCartLineItem(
     slug: listing.slug || listing._id,
     name: listing.name,
     brand: listing.brand || "",
-    sellerId: listing.sellerId,
-    sellerName: listing.seller?.storeName,
+    sellerId: listing.sellerId || "seller-rabbit",
+    sellerName: listing.seller?.storeName || "Rabbit Flagship",
+    sellerSlug: listing.seller?.slug,
+    categoryId: listing.categoryId,
     color: variant.color,
     size: variant.size,
     price: Number(variant.price) || 0,
@@ -141,8 +145,10 @@ export function hydrateCartItems(
       return {
         ...item,
         name: listing.name,
-        sellerId: listing.sellerId,
-        sellerName: listing.seller?.storeName,
+        sellerId: listing.sellerId || "seller-rabbit",
+        sellerName: listing.seller?.storeName || "Rabbit Flagship",
+        sellerSlug: listing.seller?.slug,
+        categoryId: listing.categoryId,
         price: livePrice,
         originalPrice: liveOriginalPrice,
         maxStock: 0,
@@ -155,8 +161,10 @@ export function hydrateCartItems(
     return {
       ...item,
       name: listing.name,
-      sellerId: listing.sellerId,
-      sellerName: listing.seller?.storeName,
+      sellerId: listing.sellerId || "seller-rabbit",
+      sellerName: listing.seller?.storeName || "Rabbit Flagship",
+      sellerSlug: listing.seller?.slug,
+      categoryId: listing.categoryId,
       price: livePrice,
       originalPrice: liveOriginalPrice,
       maxStock: liveStock,

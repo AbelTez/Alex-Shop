@@ -2,6 +2,8 @@ import {
   FaBoxOpen,
   FaChartBar,
   FaClipboardList,
+  FaCoins,
+  FaShieldAlt,
   FaSignOutAlt,
   FaStore,
   FaTags,
@@ -73,6 +75,22 @@ export default function AdminSidebar({ onNavigate }) {
         >
           <FaTags />
           <span>Coupons</span>
+        </NavLink>
+        <NavLink
+          to="/admin/monetization"
+          onClick={onNavigate}
+          className={navItemClass}
+        >
+          <FaCoins />
+          <span>Monetization</span>
+        </NavLink>
+        <NavLink
+          to="/admin/moderation"
+          onClick={onNavigate}
+          className={navItemClass}
+        >
+          <FaShieldAlt />
+          <span>Moderation</span>
         </NavLink>
         <NavLink to="/" onClick={onNavigate} className={navItemClass}>
           <FaStore />

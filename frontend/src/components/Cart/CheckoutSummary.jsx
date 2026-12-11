@@ -2,6 +2,7 @@ import { useState } from "react";
 import { HiOutlineTag } from "react-icons/hi2";
 import { toast } from "sonner";
 import { useCart } from "../../context/cartContext";
+import { useMarketplace } from "../../context/marketplaceContext";
 
 export default function CheckoutSummary({ summary, country }) {
   const {
@@ -13,6 +14,7 @@ export default function CheckoutSummary({ summary, country }) {
     removeCoupon,
     removeItem,
   } = useCart();
+  const { formatPrice } = useMarketplace();
 
   const [promoInput, setPromoInput] = useState("");
 
@@ -29,7 +31,14 @@ export default function CheckoutSummary({ summary, country }) {
 
   return (
     <aside className="h-fit rounded-2xl border border-gray-100 bg-gray-50 p-6 lg:sticky lg:top-24">
-      <h3 className="text-lg font-bold text-gray-900">Order Summary</h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-lg font-bold text-gray-900">Order Summary</h3>
+        {summary.vendorCount > 1 && (
+          <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+            Split across {summary.vendorCount} sellers
+          </span>
+        )}
+      </div>
 
       <div className="mt-4 divide-y divide-gray-200 border-t border-gray-200">
         {items.map((product) => (
@@ -53,6 +62,11 @@ export default function CheckoutSummary({ summary, country }) {
                 <h4 className="text-sm font-semibold text-gray-900">
                   {product.name}
                 </h4>
+                {product.sellerName && (
+                  <p className="mt-0.5 text-[11px] font-medium text-slate-500">
+                    Sold by {product.sellerName}
+                  </p>
+                )}
                 <p className="mt-0.5 text-xs text-gray-500">
                   {product.color} · Size {product.size}
                 </p>
@@ -71,7 +85,7 @@ export default function CheckoutSummary({ summary, country }) {
                   </div>
                 ) : (
                   <p className="mt-1 text-xs text-gray-600">
-                    ${product.price.toFixed(2)} × {product.quantity}
+                    {formatPrice(product.price)} × {product.quantity}
                   </p>
                 )}
               </div>
@@ -79,12 +93,44 @@ export default function CheckoutSummary({ summary, country }) {
 
             {!product.isUnavailable && (
               <p className="text-sm font-bold text-gray-900">
-                ${(product.price * product.quantity).toFixed(2)}
+                {formatPrice(product.price * product.quantity)}
               </p>
             )}
           </div>
         ))}
       </div>
+
+      {/* Multi-Vendor Shipment & Commission Breakdown */}
+      {summary.subOrders?.length > 1 && (
+        <div className="mt-3 space-y-2 rounded-xl border border-slate-200 bg-white p-3.5 text-xs">
+          <p className="font-bold uppercase tracking-wider text-slate-500">
+            Per-Seller Fulfillment Split
+          </p>
+          {summary.subOrders.map((sub, idx) => (
+            <div
+              key={sub.sellerId}
+              className="flex items-center justify-between border-t border-slate-100 pt-2 first:border-t-0 first:pt-0"
+            >
+              <div>
+                <p className="font-semibold text-slate-900">
+                  Shipment {idx + 1}: {sub.sellerName}
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  {sub.items.length}{" "}
+                  {sub.items.length === 1 ? "line item" : "line items"} ·{" "}
+                  Shipping:{" "}
+                  {sub.shippingCost === 0
+                    ? "Free"
+                    : formatPrice(sub.shippingCost)}
+                </p>
+              </div>
+              <span className="font-bold text-slate-900">
+                {formatPrice(sub.total)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Promo Code */}
       <div className="my-4 border-y border-gray-200 py-4">
@@ -144,22 +190,25 @@ export default function CheckoutSummary({ summary, country }) {
       <div className="space-y-2 text-sm text-gray-700">
         <div className="flex justify-between">
           <span>Subtotal</span>
-          <span className="font-medium">${summary.subtotal.toFixed(2)}</span>
+          <span className="font-medium">{formatPrice(summary.subtotal)}</span>
         </div>
 
         {summary.discountAmount > 0 && (
           <div className="flex justify-between text-emerald-700">
             <span>Discount ({appliedCoupon?.code})</span>
-            <span>-${summary.discountAmount.toFixed(2)}</span>
+            <span>-{formatPrice(summary.discountAmount)}</span>
           </div>
         )}
 
         <div className="flex justify-between">
-          <span>{summary.shippingMethod}</span>
+          <span>
+            {summary.shippingMethod}
+            {summary.vendorCount > 1 ? ` (${summary.vendorCount} sellers)` : ""}
+          </span>
           <span className="font-medium">
             {summary.shippingCost === 0
               ? "Free"
-              : `$${summary.shippingCost.toFixed(2)}`}
+              : formatPrice(summary.shippingCost)}
           </span>
         </div>
 
@@ -167,12 +216,19 @@ export default function CheckoutSummary({ summary, country }) {
           <span>
             Estimated Tax ({taxPercent}%{country ? ` · ${country}` : ""})
           </span>
-          <span className="font-medium">${summary.tax.toFixed(2)}</span>
+          <span className="font-medium">{formatPrice(summary.tax)}</span>
         </div>
+
+        {summary.totalPlatformCommission > 0 && (
+          <div className="flex justify-between text-xs text-slate-500">
+            <span>Platform Escrow & Seller Protection Fee (included)</span>
+            <span>{formatPrice(summary.totalPlatformCommission)}</span>
+          </div>
+        )}
 
         <div className="flex justify-between border-t border-gray-200 pt-3 text-lg font-bold text-gray-900">
           <span>Total</span>
-          <span>${summary.total.toFixed(2)}</span>
+          <span>{formatPrice(summary.total)}</span>
         </div>
       </div>
     </aside>

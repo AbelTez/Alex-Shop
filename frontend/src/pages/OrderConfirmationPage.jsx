@@ -1,9 +1,7 @@
-import { useEffect, useState } from "react";
 import { HiOutlineCheckCircle, HiOutlinePrinter } from "react-icons/hi2";
 import { Link, useLocation, useParams } from "react-router-dom";
-import * as ordersApi from "../api/ordersApi";
 import { useAuth } from "../context/authContext";
-
+import { useOrderByIdQuery } from "../hooks/queries/useOrdersQueries";
 import { useDocumentMeta } from "../hooks/useDocumentMeta";
 function formatEstimatedWindow(createdAt, shippingMethod = "") {
   const baseDate = new Date(createdAt || Date.now());
@@ -30,49 +28,15 @@ export default function OrderConfirmationPage() {
   const location = useLocation();
   const { isAuthenticated } = useAuth();
   const stateOrder = location.state?.order || null;
-
-  const [fetchedState, setFetchedState] = useState({
-    order: null,
-    loadedId: "",
-    error: null,
-  });
-
   const needsFetch = Boolean(id && stateOrder?._id !== id);
-  const isLoading = needsFetch && fetchedState.loadedId !== id;
+  const orderQuery = useOrderByIdQuery(needsFetch ? id : undefined);
 
-  useEffect(() => {
-    if (!needsFetch) return undefined;
-
-    let active = true;
-    const controller = new AbortController();
-
-    ordersApi
-      .getOrderById(id, { delayMs: 120, signal: controller.signal })
-      .then((order) => {
-        if (!active) return;
-        setFetchedState({ order, loadedId: id, error: null });
-      })
-      .catch((err) => {
-        if (!active || err?.name === "AbortError") return;
-        setFetchedState({
-          order: null,
-          loadedId: id,
-          error: err?.message || "Order not found",
-        });
-      });
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [id, needsFetch]);
-
+  const isLoading = needsFetch && orderQuery.isPending;
   const order =
     stateOrder && (!id || stateOrder._id === id)
       ? stateOrder
-      : fetchedState.loadedId === id
-        ? fetchedState.order
-        : null;
+      : orderQuery.data || null;
+  const orderError = orderQuery.error?.message || "";
 
   if (isLoading) {
     return (
@@ -93,7 +57,7 @@ export default function OrderConfirmationPage() {
           No order confirmation found
         </h1>
         <p className="mt-2 text-sm text-gray-500">
-          {fetchedState.error ||
+          {orderError ||
             "Place an order from checkout or view your saved order history."}
         </p>
         <div className="mt-6 flex justify-center gap-3">
@@ -165,6 +129,56 @@ export default function OrderConfirmationPage() {
             <p className="mt-2 text-xs text-gray-500">{order.shippingMethod}</p>
           </div>
         </div>
+
+        {/* Merchant Split Sub-Orders */}
+        {Array.isArray(order.subOrders) && order.subOrders.length > 0 && (
+          <div className="my-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-600">
+              Merchant Shipments ({order.subOrders.length})
+            </p>
+            <div className="space-y-3">
+              {order.subOrders.map((sub) => (
+                <div
+                  key={sub._id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs"
+                >
+                  <div>
+                    <p className="font-bold text-slate-900">
+                      {sub.sellerSlug ? (
+                        <Link
+                          to={`/store/${sub.sellerSlug}`}
+                          className="hover:underline"
+                        >
+                          {sub.sellerName}
+                        </Link>
+                      ) : (
+                        sub.sellerName
+                      )}{" "}
+                      <span className="font-mono font-normal text-slate-500">
+                        ({sub._id})
+                      </span>
+                    </p>
+                    <p className="mt-0.5 text-slate-500">
+                      Tracking: <span className="font-mono">{sub.trackingNumber}</span> ·{" "}
+                      Shipping:{" "}
+                      {sub.shippingCost === 0
+                        ? "Free"
+                        : `$${Number(sub.shippingCost).toFixed(2)}`}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className="inline-block rounded-full bg-blue-50 px-2.5 py-0.5 font-semibold text-blue-700">
+                      {sub.status}
+                    </span>
+                    <p className="mt-1 font-bold text-slate-900">
+                      ${Number(sub.total).toFixed(2)}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Items */}
         <div className="divide-y divide-gray-100 py-4">

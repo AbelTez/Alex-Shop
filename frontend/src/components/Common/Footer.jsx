@@ -10,18 +10,18 @@ import { subscribeToNewsletter } from "../../api/marketingApi";
 import { analytics } from "../../utils/analytics";
 
 const SHOP_LINKS = [
-  { label: "Men's Top Wear", to: "/collections/top-wear?gender=Men" },
-  { label: "Women's Top Wear", to: "/collections/top-wear?gender=Women" },
-  { label: "Men's Bottom Wear", to: "/collections/bottom-wear?gender=Men" },
-  { label: "Women's Bottom Wear", to: "/collections/bottom-wear?gender=Women" },
-  { label: "Accessories", to: "/collections/accessories" },
+  { label: "Smartphones (Buy Now)", to: "/collections/smartphones" },
+  { label: "Vehicles (Direct Deal)", to: "/collections/cars" },
+  { label: "Plumbing Services", to: "/collections/plumbing" },
+  { label: "Women's Collection", to: "/collections/women" },
+  { label: "Men's Collection", to: "/collections/men" },
 ];
 
 const SUPPORT_LINKS = [
+  { label: "Become a Seller", to: "/become-seller" },
+  { label: "Seller Dashboard", to: "/seller/dashboard" },
   { label: "Contact Us", to: "/contact" },
-  { label: "About Us", to: "/about" },
   { label: "FAQs", to: "/faq" },
-  { label: "Shipping & Returns", to: "/faq#shipping" },
   { label: "Track My Order", to: "/my-orders" },
 ];
 

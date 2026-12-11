@@ -37,6 +37,7 @@ export interface ListingQueryParams {
 
 export interface ListingsQueryResponse {
   items: Listing[];
+  promotedItems?: Listing[];
   total: number;
   page: number;
   limit: number;

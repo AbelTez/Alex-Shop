@@ -1,13 +1,35 @@
 import { useCallback, useState } from "react";
+import type { Listing } from "../../types/listing";
 import ProductCard from "./ProductCard";
 import QuickViewModal from "./QuickViewModal";
 
-export default function ProductGrid({ products = [], isLoading = false }) {
-  const [quickViewTarget, setQuickViewTarget] = useState(null);
+type GridProduct = Listing & { id?: string };
 
-  const handleOpenQuickView = useCallback((product, initialColor) => {
-    setQuickViewTarget({ product, initialColor });
-  }, []);
+export interface ProductGridProps {
+  products?: GridProduct[];
+  isLoading?: boolean;
+  isPromotedGrid?: boolean;
+}
+
+interface QuickViewTarget {
+  product: GridProduct;
+  initialColor: string;
+}
+
+export default function ProductGrid({
+  products = [],
+  isLoading = false,
+  isPromotedGrid = false,
+}: ProductGridProps) {
+  const [quickViewTarget, setQuickViewTarget] =
+    useState<QuickViewTarget | null>(null);
+
+  const handleOpenQuickView = useCallback(
+    (product: GridProduct, initialColor: string) => {
+      setQuickViewTarget({ product, initialColor });
+    },
+    [],
+  );
 
   const handleCloseQuickView = useCallback(() => {
     setQuickViewTarget(null);
@@ -44,11 +66,16 @@ export default function ProductGrid({ products = [], isLoading = false }) {
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+      <div
+        className={`grid grid-cols-1 gap-6 sm:grid-cols-2 ${
+          isPromotedGrid ? "lg:grid-cols-3" : "md:grid-cols-3 lg:grid-cols-4"
+        }`}
+      >
         {products.map((item, index) => (
           <ProductCard
             key={`${item._id || item.id || "product"}-${index}`}
             item={item}
+            isPromotedSlot={isPromotedGrid}
             onQuickView={handleOpenQuickView}
           />
         ))}

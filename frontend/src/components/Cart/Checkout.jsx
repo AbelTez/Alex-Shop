@@ -204,6 +204,7 @@ function CheckoutForm({ user, isAuthenticated, saveAddress }) {
         isPaid,
         paidAt: isPaid ? new Date().toISOString() : null,
         shippingMethod: summary.shippingMethod,
+        shippingMethodId: summary.shippingMethodId,
         shippingAddress: { ...shippingAddress },
         billingAddress: sameAsShipping
           ? { ...shippingAddress }
@@ -218,11 +219,16 @@ function CheckoutForm({ user, isAuthenticated, saveAddress }) {
           quantity: item.quantity,
           price: item.price,
           image: item.image,
+          sellerId: item.sellerId || "seller-rabbit",
+          sellerName: item.sellerName || "Rabbit Flagship",
+          sellerSlug: item.sellerSlug,
+          categoryId: item.categoryId,
         })),
         subtotal: summary.subtotal,
         discount: summary.discountAmount,
         shippingCost: summary.shippingCost,
         tax: summary.tax,
+        totalPlatformCommission: summary.totalPlatformCommission,
         totalPrice: summary.total,
       };
 

@@ -5,6 +5,7 @@ import {
   HiOutlineMapPin,
   HiOutlineShieldCheck,
 } from "react-icons/hi2";
+import { Link } from "react-router-dom";
 import { formatListingLocation } from "../../data/locations.ts";
 import type { FulfillmentType, Listing } from "../../types/listing.ts";
 
@@ -60,9 +61,18 @@ export default function ListingTrustPanel({ listing }: { listing: Listing }) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 pb-3.5">
         <div>
           <div className="flex items-center gap-1.5">
-            <span className="text-sm font-bold text-slate-900">
-              {seller?.storeName || listing.brand || "Verified Seller"}
-            </span>
+            {seller?.slug ? (
+              <Link
+                to={`/store/${seller.slug}`}
+                className="text-sm font-bold text-slate-900 underline-offset-4 hover:underline"
+              >
+                {seller.storeName}
+              </Link>
+            ) : (
+              <span className="text-sm font-bold text-slate-900">
+                {seller?.storeName || listing.brand || "Verified Seller"}
+              </span>
+            )}
             {seller?.verified && (
               <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 shadow-2xs">
                 <HiOutlineCheckBadge className="h-3.5 w-3.5" />

@@ -45,12 +45,27 @@ const FAQ = lazy(() => import("./pages/FAQ"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const Terms = lazy(() => import("./pages/Terms"));
 
+const BecomeSellerPage = lazy(() => import("./pages/BecomeSellerPage"));
+const StorefrontPage = lazy(() => import("./pages/StorefrontPage"));
+const SellerDashboardPage = lazy(() =>
+  import("./pages/seller/SellerDashboardPage"),
+);
+const ListingWizardPage = lazy(() =>
+  import("./pages/seller/ListingWizardPage"),
+);
+
 const AdminHomePage = lazy(() => import("./pages/AdminHomePage"));
 const ProductManagement = lazy(() => import("./pages/admin/ProductManagement"));
 const ProductFormPage = lazy(() => import("./pages/admin/ProductFormPage"));
 const OrderManagement = lazy(() => import("./pages/admin/OrderManagement"));
 const UserManagement = lazy(() => import("./pages/admin/UserManagement"));
 const CouponManagement = lazy(() => import("./pages/admin/CouponManagement"));
+const MonetizationManagement = lazy(() =>
+  import("./pages/admin/MonetizationManagement"),
+);
+const ModerationQueuePage = lazy(() =>
+  import("./pages/admin/ModerationQueuePage"),
+);
 
 function LegacyProductRedirect() {
   const { id } = useParams();
@@ -110,6 +125,23 @@ function App() {
                           path="order-confirmation/:id"
                           element={<OrderConfirmationPage />}
                         />
+                        <Route path="store/:slug" element={<StorefrontPage />} />
+                        <Route
+                          path="become-seller"
+                          element={<BecomeSellerPage />}
+                        />
+                        <Route
+                          path="seller/dashboard"
+                          element={<SellerDashboardPage />}
+                        />
+                        <Route
+                          path="seller/listings/new"
+                          element={<ListingWizardPage />}
+                        />
+                        <Route
+                          path="seller/listings/:id/edit"
+                          element={<ListingWizardPage />}
+                        />
 
                         {/* Support & legal */}
                         <Route path="about" element={<About />} />
@@ -155,6 +187,14 @@ function App() {
                           <Route
                             path="coupons"
                             element={<CouponManagement />}
+                          />
+                          <Route
+                            path="monetization"
+                            element={<MonetizationManagement />}
+                          />
+                          <Route
+                            path="moderation"
+                            element={<ModerationQueuePage />}
                           />
                           <Route path="*" element={<NotFound />} />
                         </Route>

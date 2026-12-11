@@ -5,6 +5,8 @@
  * (`contact_seller`), and bookable services (`booking`).
  */
 
+import type { ListingBoostSummary, ModerationStatus } from "./monetization.ts";
+
 export type FulfillmentType = "buy_now" | "contact_seller" | "booking";
 
 export type ListingStatus = "published" | "draft" | "paused" | "sold";
@@ -60,6 +62,10 @@ export interface BaseListing {
   category: string;
   fulfillmentType: FulfillmentType;
   status: ListingStatus;
+  moderationStatus?: ModerationStatus;
+  moderationReason?: string;
+  moderatedAt?: string;
+  activeBoost?: ListingBoostSummary;
   sellerId: string;
   seller?: ListingSellerSummary;
   location?: ListingLocation;

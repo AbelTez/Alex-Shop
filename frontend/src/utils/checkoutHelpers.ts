@@ -1,12 +1,16 @@
+import { getCommissionRateForCategory } from "../data/sellers.ts";
+import type { VendorSubOrder, VendorSubOrderItem } from "../types/seller.ts";
 import {
   computeCartTotals,
+  FREE_SHIPPING_THRESHOLD,
   type AppliedCoupon,
   type CartItem,
   type CartTotals,
 } from "./cartHelpers.ts";
 
 /**
- * Pure checkout shipping, destination tax, and form validation helpers.
+ * Pure checkout shipping, destination tax, multi-vendor cart splitting,
+ * commission breakdown, and form validation helpers.
  */
 
 export interface ShippingMethodDefinition {
@@ -17,7 +21,10 @@ export interface ShippingMethodDefinition {
   etaLabel: string;
 }
 
-export const SHIPPING_METHODS: Record<"standard" | "express", ShippingMethodDefinition> = {
+export const SHIPPING_METHODS: Record<
+  "standard" | "express",
+  ShippingMethodDefinition
+> = {
   standard: {
     id: "standard",
     name: "Standard Shipping",
@@ -91,7 +98,7 @@ export function getTaxRateForCountry(country = ""): number {
   return entry ? entry.rate : 0.1;
 }
 
-/** Calculates shipping cost and metadata from method, country, and free-shipping status. */
+/** Calculates shipping cost and metadata for one merchant shipment. */
 export function calculateCheckoutShipping({
   shippingMethodId = "standard",
   country = "",
@@ -118,6 +125,210 @@ export function calculateCheckoutShipping({
   };
 }
 
+/** Computes platform commission and guaranteed penny-exact net seller payout. */
+export function calculateSubOrderCommission(
+  discountedSubtotal: number,
+  commissionRate: number,
+): { platformCommission: number; sellerNetPayout: number } {
+  const safeNet = Math.max(0, Number(discountedSubtotal) || 0);
+  const platformCommission = Number((safeNet * commissionRate).toFixed(2));
+  const sellerNetPayout = Number((safeNet - platformCommission).toFixed(2));
+  return { platformCommission, sellerNetPayout };
+}
+
+export interface VendorSplitDraft {
+  sellerId: string;
+  sellerName: string;
+  sellerSlug?: string;
+  items: VendorSubOrderItem[];
+  subtotal: number;
+  discount: number;
+  discountedSubtotal: number;
+  shippingMethod: string;
+  shippingCost: number;
+  isFreeShipping: boolean;
+  tax: number;
+  commissionRate: number;
+  platformCommission: number;
+  sellerNetPayout: number;
+  total: number;
+}
+
+/**
+ * Splits billable cart items by seller into independent merchant shipments with
+ * proportional coupon allocation, per-vendor shipping evaluation, destination tax,
+ * and category take-rate commission breakdown reconciling to the parent total.
+ */
+export function splitCheckoutBySeller({
+  items = [],
+  appliedCoupon = null,
+  shippingMethodId = "standard",
+  country = "",
+  commissionOverrides,
+}: {
+  items?: CartItem[];
+  appliedCoupon?: AppliedCoupon | null;
+  shippingMethodId?: "standard" | "express" | string;
+  country?: string;
+  commissionOverrides?: Readonly<Record<string, number>>;
+}): VendorSplitDraft[] {
+  const billableItems = (Array.isArray(items) ? items : []).filter(
+    (item) => !item?.isUnavailable && Number(item?.maxStock ?? 1) > 0,
+  );
+  if (billableItems.length === 0) return [];
+
+  const parentTotals = computeCartTotals(billableItems, appliedCoupon);
+  const hasFreeShippingCoupon =
+    parentTotals.couponEligible && appliedCoupon?.type === "free_shipping";
+  const taxRate = getTaxRateForCountry(country);
+
+  const bySeller = new Map<
+    string,
+    { sellerName: string; sellerSlug?: string; items: VendorSubOrderItem[] }
+  >();
+
+  for (const item of billableItems) {
+    const sellerId = item.sellerId || "seller-rabbit";
+    const sellerName = item.sellerName || "Rabbit Flagship";
+    if (!bySeller.has(sellerId)) {
+      bySeller.set(sellerId, {
+        sellerName,
+        sellerSlug: item.sellerSlug,
+        items: [],
+      });
+    }
+    bySeller.get(sellerId)!.items.push({
+      productId: item.productId,
+      sku: item.sku,
+      name: item.name,
+      size: item.size,
+      color: item.color,
+      quantity: Math.max(0, Number(item.quantity) || 0),
+      price: Number(item.price) || 0,
+      image: item.image,
+      sellerId,
+      sellerName,
+      categoryId: item.categoryId,
+    });
+  }
+
+  const drafts = Array.from(bySeller.entries()).map(([sellerId, group]) => {
+    const subtotal = Number(
+      group.items
+        .reduce((sum, item) => sum + item.price * item.quantity, 0)
+        .toFixed(2),
+    );
+    const share =
+      parentTotals.subtotal > 0 ? subtotal / parentTotals.subtotal : 0;
+    const allocatedDiscount =
+      parentTotals.discountAmount > 0
+        ? Number((parentTotals.discountAmount * share).toFixed(2))
+        : 0;
+
+    return {
+      sellerId,
+      sellerName: group.sellerName,
+      sellerSlug: group.sellerSlug,
+      items: group.items,
+      subtotal,
+      discount: allocatedDiscount,
+    };
+  });
+
+  // Reconcile any 1-cent rounding drift onto the largest merchant basket
+  if (parentTotals.discountAmount > 0 && drafts.length > 0) {
+    const sumAllocated = Number(
+      drafts.reduce((s, d) => s + d.discount, 0).toFixed(2),
+    );
+    const diff = Number((parentTotals.discountAmount - sumAllocated).toFixed(2));
+    if (diff !== 0) {
+      let maxIdx = 0;
+      for (let i = 1; i < drafts.length; i += 1) {
+        if (drafts[i].subtotal > drafts[maxIdx].subtotal) maxIdx = i;
+      }
+      drafts[maxIdx].discount = Number(
+        (drafts[maxIdx].discount + diff).toFixed(2),
+      );
+    }
+  }
+
+  return drafts.map((draft) => {
+    const discountedSubtotal = Number(
+      Math.max(0, draft.subtotal - draft.discount).toFixed(2),
+    );
+    const isFreeVendorShipping =
+      hasFreeShippingCoupon || discountedSubtotal >= FREE_SHIPPING_THRESHOLD;
+
+    const shipping = calculateCheckoutShipping({
+      shippingMethodId,
+      country,
+      isFreeStandardShipping: isFreeVendorShipping,
+    });
+
+    const tax = Number((discountedSubtotal * taxRate).toFixed(2));
+
+    let rawCommission = 0;
+    for (const line of draft.items) {
+      const lineGross = line.price * line.quantity;
+      const lineRatio = draft.subtotal > 0 ? lineGross / draft.subtotal : 0;
+      const lineNet = discountedSubtotal * lineRatio;
+      rawCommission +=
+        lineNet * getCommissionRateForCategory(line.categoryId, commissionOverrides);
+    }
+    const platformCommission = Number(rawCommission.toFixed(2));
+    const sellerNetPayout = Number(
+      (discountedSubtotal - platformCommission).toFixed(2),
+    );
+    const commissionRate =
+      discountedSubtotal > 0
+        ? Number((platformCommission / discountedSubtotal).toFixed(4))
+        : getCommissionRateForCategory(draft.items[0]?.categoryId, commissionOverrides);
+
+    const total = Number(
+      (discountedSubtotal + shipping.cost + tax).toFixed(2),
+    );
+
+    return {
+      ...draft,
+      discountedSubtotal,
+      shippingMethod: shipping.name,
+      shippingCost: shipping.cost,
+      isFreeShipping: isFreeVendorShipping,
+      tax,
+      commissionRate,
+      platformCommission,
+      sellerNetPayout,
+      total,
+    };
+  });
+}
+
+export function buildPersistedSubOrders(
+  orderId: string,
+  splits: VendorSplitDraft[],
+  status = "Processing",
+): VendorSubOrder[] {
+  return splits.map((split, idx) => ({
+    _id: `SUB-${orderId}-${idx + 1}`,
+    sellerId: split.sellerId,
+    sellerName: split.sellerName,
+    sellerSlug: split.sellerSlug,
+    status,
+    trackingNumber: `TRK-${Math.floor(10000000 + Math.random() * 90000000)}`,
+    items: split.items,
+    subtotal: split.subtotal,
+    discount: split.discount,
+    discountedSubtotal: split.discountedSubtotal,
+    shippingMethod: split.shippingMethod,
+    shippingCost: split.shippingCost,
+    tax: split.tax,
+    commissionRate: split.commissionRate,
+    platformCommission: split.platformCommission,
+    sellerNetPayout: split.sellerNetPayout,
+    total: split.total,
+  }));
+}
+
 export interface CheckoutSummary extends CartTotals {
   shippingMethod: string;
   shippingMethodId: "standard" | "express";
@@ -126,44 +337,90 @@ export interface CheckoutSummary extends CartTotals {
   taxRate: number;
   tax: number;
   total: number;
+  vendorCount: number;
+  subOrders: VendorSplitDraft[];
+  totalPlatformCommission: number;
+  totalSellerNetPayout: number;
 }
 
-/** Calculates full checkout pricing summary including coupon discount, shipping, and destination tax. */
+/**
+ * Calculates full multi-vendor checkout pricing summary where parent totals equal
+ * the exact sum of every merchant sub-order.
+ */
 export function calculateCheckoutSummary({
   items = [],
   appliedCoupon = null,
   shippingMethodId = "standard",
   country = "",
+  commissionOverrides,
 }: {
   items?: CartItem[];
   appliedCoupon?: AppliedCoupon | null;
   shippingMethodId?: "standard" | "express" | string;
   country?: string;
+  commissionOverrides?: Readonly<Record<string, number>>;
 }): CheckoutSummary {
   const cartTotals = computeCartTotals(items, appliedCoupon);
-  const shipping = calculateCheckoutShipping({
+  const subOrders = splitCheckoutBySeller({
+    items,
+    appliedCoupon,
+    shippingMethodId,
+    country,
+    commissionOverrides,
+  });
+
+  const baseShipping = calculateCheckoutShipping({
     shippingMethodId,
     country,
     isFreeStandardShipping: cartTotals.isFreeShipping,
   });
+
   const taxRate = getTaxRateForCountry(country);
-  const tax =
-    cartTotals.itemCount === 0
-      ? 0
-      : Number((cartTotals.discountedSubtotal * taxRate).toFixed(2));
+
+  if (subOrders.length === 0) {
+    return {
+      ...cartTotals,
+      shippingMethod: baseShipping.name,
+      shippingMethodId: baseShipping.id,
+      shippingEtaLabel: baseShipping.etaLabel,
+      shippingCost: 0,
+      taxRate,
+      tax: 0,
+      total: 0,
+      vendorCount: 0,
+      subOrders: [],
+      totalPlatformCommission: 0,
+      totalSellerNetPayout: 0,
+    };
+  }
+
+  const shippingCost = Number(
+    subOrders.reduce((sum, s) => sum + s.shippingCost, 0).toFixed(2),
+  );
+  const tax = Number(subOrders.reduce((sum, s) => sum + s.tax, 0).toFixed(2));
   const total = Number(
-    (cartTotals.discountedSubtotal + shipping.cost + tax).toFixed(2),
+    subOrders.reduce((sum, s) => sum + s.total, 0).toFixed(2),
+  );
+  const totalPlatformCommission = Number(
+    subOrders.reduce((sum, s) => sum + s.platformCommission, 0).toFixed(2),
+  );
+  const totalSellerNetPayout = Number(
+    subOrders.reduce((sum, s) => sum + s.sellerNetPayout, 0).toFixed(2),
   );
 
   return {
     ...cartTotals,
-    shippingMethod: shipping.name,
-    shippingMethodId: shipping.id,
-    shippingEtaLabel: shipping.etaLabel,
-    shippingCost: shipping.cost,
+    shippingMethod: baseShipping.name,
+    shippingMethodId: baseShipping.id,
+    shippingEtaLabel: baseShipping.etaLabel,
+    shippingCost,
     taxRate,
     tax,
     total,
+    vendorCount: subOrders.length,
+    subOrders,
+    totalPlatformCommission,
+    totalSellerNetPayout,
   };
 }
 

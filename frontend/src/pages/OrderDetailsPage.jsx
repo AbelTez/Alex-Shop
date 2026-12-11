@@ -415,6 +415,57 @@ export default function OrderDetailsPage() {
           </section>
         )}
 
+        {/* Multi-Vendor Sub-Orders Breakdown */}
+        {Array.isArray(order.subOrders) && order.subOrders.length > 0 && (
+          <section className="rounded-2xl border border-slate-200 bg-slate-50 p-6">
+            <h2 className="mb-3 text-base font-bold text-slate-900">
+              Merchant Shipments ({order.subOrders.length})
+            </h2>
+            <div className="space-y-3">
+              {order.subOrders.map((sub) => (
+                <div
+                  key={sub._id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs"
+                >
+                  <div>
+                    <p className="font-bold text-slate-900">
+                      {sub.sellerSlug ? (
+                        <Link
+                          to={`/store/${sub.sellerSlug}`}
+                          className="hover:underline"
+                        >
+                          {sub.sellerName}
+                        </Link>
+                      ) : (
+                        sub.sellerName
+                      )}{" "}
+                      <span className="font-mono font-normal text-slate-500">
+                        ({sub._id})
+                      </span>
+                    </p>
+                    <p className="mt-0.5 text-slate-500">
+                      Tracking:{" "}
+                      <span className="font-mono">{sub.trackingNumber}</span> ·{" "}
+                      Shipping:{" "}
+                      {sub.shippingCost === 0
+                        ? "Free"
+                        : `$${Number(sub.shippingCost).toFixed(2)}`}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className="inline-block rounded-full bg-blue-50 px-2.5 py-0.5 font-semibold text-blue-700">
+                      {sub.status}
+                    </span>
+                    <p className="mt-1 font-bold text-slate-900">
+                      ${Number(sub.total).toFixed(2)}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* Active Return / RMA Label Card */}
         {order.returnRequest && (
           <section className="rounded-2xl border border-purple-200 bg-purple-50 p-6">

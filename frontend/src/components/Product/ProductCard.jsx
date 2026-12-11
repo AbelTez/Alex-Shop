@@ -13,6 +13,7 @@ import { useMarketplace } from "../../context/marketplaceContext";
 import { useWishlist } from "../../context/wishlistContext";
 import { formatListingLocation } from "../../data/locations";
 import { isBookingListing, isBuyNowListing, isContactSellerListing } from "../../types/listing";
+import { isBoostCurrentlyActive } from "../../data/monetization";
 import {
   getDefaultVariant,
   getFulfillmentMeta,
@@ -22,7 +23,11 @@ import {
   getListingTotalStock,
 } from "../../utils/listingHelpers";
 
-export default function ProductCard({ item, onQuickView }) {
+export default function ProductCard({
+  item,
+  onQuickView,
+  isPromotedSlot = false,
+}) {
   const productId = item._id || item.id;
   const buyNow = isBuyNowListing(item);
   const flowMeta = getFulfillmentMeta(item.fulfillmentType || "buy_now");
@@ -59,6 +64,14 @@ export default function ProductCard({ item, onQuickView }) {
   const wishlisted = isInWishlist(productId);
   const comparing = isInCompare(productId);
   const locationLabel = formatListingLocation(item.location);
+  const hasActiveBoost = isBoostCurrentlyActive(item.activeBoost);
+  const showPromotedStyle = isPromotedSlot || hasActiveBoost;
+  const cardBorderClass =
+    item.activeBoost?.tier === "vip_spotlight" && showPromotedStyle
+      ? "border-amber-300 bg-amber-50/20 ring-1 ring-amber-200/80"
+      : showPromotedStyle
+        ? "border-slate-300 bg-slate-50/35 ring-1 ring-slate-200/80"
+        : "border-gray-100 bg-white";
 
   const handleWishlistClick = () => {
     const { added } = toggleWishlist(item, { preferredColor: activeColor });
@@ -70,7 +83,10 @@ export default function ProductCard({ item, onQuickView }) {
   };
 
   return (
-    <article className="group flex flex-col rounded-2xl border border-gray-100 bg-white p-3.5 transition-shadow duration-300 hover:shadow-lg">
+    <article
+      data-slot={isPromotedSlot ? "promoted" : "organic"}
+      className={`group flex flex-col rounded-2xl border p-3.5 transition-shadow duration-300 hover:shadow-lg ${cardBorderClass}`}
+    >
       {/* Image Frame */}
       <div className="relative mb-3.5 h-60 w-full overflow-hidden rounded-xl bg-gray-100">
         <Link
@@ -89,6 +105,11 @@ export default function ProductCard({ item, onQuickView }) {
 
         {/* Corner Badges */}
         <div className="pointer-events-none absolute left-2.5 top-2.5 flex flex-col gap-1.5">
+          {showPromotedStyle && (
+            <span className="w-fit rounded-full border border-amber-300/90 bg-amber-100/95 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-950">
+              {item.activeBoost?.label || "Promoted"}
+            </span>
+          )}
           {item.fulfillmentType && item.fulfillmentType !== "buy_now" && (
             <span
               className={`w-fit rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${flowMeta.toneClass}`}

@@ -3,13 +3,19 @@ import { Link } from "react-router-dom";
 import { useOrders } from "../context/orderContext";
 import { useProducts } from "../context/productContext";
 import { useInventoryLogsQuery } from "../hooks/queries/useListingsQueries";
+import { useModerationQueueQuery } from "../hooks/queries/useModerationQueries";
+import { useMonetizationDashboardQuery } from "../hooks/queries/useMonetizationQueries";
 import { computeAdminMetrics } from "../utils/adminHelpers";
 
 export default function AdminHomePage() {
   const { products, isLoading: isProductsLoading } = useProducts();
   const { orders, isLoading: isOrdersLoading } = useOrders();
   const inventoryLogsQuery = useInventoryLogsQuery();
+  const monetizationQuery = useMonetizationDashboardQuery();
+  const moderationQuery = useModerationQueueQuery();
   const inventoryLogs = inventoryLogsQuery.data || [];
+  const revenue = monetizationQuery.data?.revenue;
+  const modStats = moderationQuery.data?.stats;
 
   const metrics = useMemo(
     () => computeAdminMetrics(products, orders, 5),
@@ -31,6 +37,18 @@ export default function AdminHomePage() {
         </div>
 
         <div className="flex flex-wrap gap-3">
+          <Link
+            to="/admin/monetization"
+            className="rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-gray-800 transition hover:border-black"
+          >
+            Monetization & Payouts
+          </Link>
+          <Link
+            to="/admin/moderation"
+            className="rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-gray-800 transition hover:border-black"
+          >
+            Moderation Queue ({(modStats?.pendingListings ?? 0) + (modStats?.pendingSellers ?? 0)})
+          </Link>
           <Link
             to="/admin/products/new"
             className="rounded-xl bg-black px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-white transition hover:bg-gray-800"
@@ -118,6 +136,59 @@ export default function AdminHomePage() {
             </p>
           </div>
         </div>
+      )}
+
+      {/* Revenue-by-Stream Snapshot */}
+      {revenue && (
+        <section className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+              Platform Revenue
+            </p>
+            <p className="mt-1 text-2xl font-black text-gray-900">
+              ${revenue.totalPlatformRevenue.toFixed(2)}
+            </p>
+            <Link
+              to="/admin/monetization"
+              className="mt-1 inline-block text-xs font-semibold text-blue-600 hover:underline"
+            >
+              View 3-stream ledger →
+            </Link>
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+              Commissions
+            </p>
+            <p className="mt-1 text-2xl font-black text-gray-900">
+              ${revenue.commissionRevenue.toFixed(2)}
+            </p>
+            <p className="mt-1 text-xs text-gray-500">
+              {revenue.commissionOrderCount} orders
+            </p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-amber-700">
+              Boost Promotions
+            </p>
+            <p className="mt-1 text-2xl font-black text-gray-900">
+              ${revenue.promotionRevenue.toFixed(2)}
+            </p>
+            <p className="mt-1 text-xs text-gray-500">
+              {revenue.activeBoostCount} live boosts
+            </p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-indigo-700">
+              Pro Subscriptions
+            </p>
+            <p className="mt-1 text-2xl font-black text-gray-900">
+              ${revenue.subscriptionRevenue.toFixed(2)}
+            </p>
+            <p className="mt-1 text-xs text-gray-500">
+              {revenue.pendingPayoutsCount} payout(s) pending
+            </p>
+          </div>
+        </section>
       )}
 
       {/* Low Stock Alerts + Recent Orders */}
