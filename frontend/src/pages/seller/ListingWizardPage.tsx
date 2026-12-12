@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import ProductCard from "../../components/Product/ProductCard.jsx";
 import SellerUpgradeModal from "../../components/Seller/SellerUpgradeModal.tsx";
 import { useAuth } from "../../context/authContext.ts";
+import { useMarketplace } from "../../context/marketplaceContext.ts";
+import { queueOfflineDraft } from "../../utils/offlineCache.ts";
 import {
   formatAttributeValue,
   getAttributesForCategory,
@@ -73,6 +75,12 @@ function WizardForm({
   initialListing?: Listing | null;
 }) {
   const navigate = useNavigate();
+  const {
+    isOnline,
+    offlineDraftsCount,
+    refreshOfflineDraftsCount,
+    syncOfflineDraftsNow,
+  } = useMarketplace();
   const { createListingMutation, updateListingMutation } = useListingMutations();
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [upgradeHitCap, setUpgradeHitCap] = useState(false);
@@ -344,6 +352,15 @@ function WizardForm({
     }
 
     try {
+      if (!initialListing && !isOnline) {
+        await queueOfflineDraft(payload);
+        refreshOfflineDraftsCount();
+        toast.info(
+          "No network signal — draft queued for background sync and will upload automatically when online.",
+        );
+        navigate("/seller/dashboard");
+        return;
+      }
       if (initialListing) {
         await updateListingMutation.mutateAsync({
           id: initialListing._id,
@@ -378,6 +395,24 @@ function WizardForm({
       <div className="grid gap-8 lg:grid-cols-12">
         {/* Left: Progressive Disclosure Steps */}
         <div className="space-y-6 lg:col-span-8">
+          {(!isOnline || offlineDraftsCount > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+              <span>
+                {!isOnline
+                  ? "Offline signal detected: new drafts queue locally for Background Sync."
+                  : `${offlineDraftsCount} offline draft(s) queued for Background Sync.`}
+              </span>
+              {isOnline && offlineDraftsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void syncOfflineDraftsNow()}
+                  className="rounded-lg bg-amber-900 px-3 py-1 font-bold text-white hover:bg-black"
+                >
+                  Sync Queued Drafts
+                </button>
+              )}
+            </div>
+          )}
           {sellerPlanTier === "free" && activeListingLimit !== null && (
             <div
               className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs ${

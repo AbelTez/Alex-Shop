@@ -1,5 +1,6 @@
 import { getCommissionRateForCategory } from "../data/sellers.ts";
 import type { VendorSubOrder, VendorSubOrderItem } from "../types/seller.ts";
+import { formatEthiopianPhone } from "./ethiopianDate.ts";
 import {
   computeCartTotals,
   FREE_SHIPPING_THRESHOLD,
@@ -516,5 +517,75 @@ export function validateCardDetails({
   return {
     isValid: Object.keys(errors).length === 0,
     errors,
+  };
+}
+
+export type EthiopianPaymentKind = "telebirr" | "cbe_birr" | "chapa";
+
+function isValidEthiopianMobileDigits(raw: string): boolean {
+  const digits = String(raw || "").replace(/\D/g, "");
+  let national = digits;
+  if (digits.startsWith("251")) {
+    national = digits.slice(3);
+  } else if (digits.startsWith("0") && digits.length === 10) {
+    national = digits.slice(1);
+  }
+  return (
+    national.length === 9 &&
+    (national.startsWith("9") || national.startsWith("7"))
+  );
+}
+
+/**
+ * Validates Ethiopian localized payment details (Telebirr, CBE Birr, Chapa)
+ * before holding funds in simulated marketplace escrow.
+ */
+export function validateEthiopianMobilePayment({
+  method,
+  phone = "",
+  cbeAccount = "",
+  chapaChannel = "Telebirr Wallet",
+}: {
+  method: EthiopianPaymentKind;
+  phone?: string;
+  cbeAccount?: string;
+  chapaChannel?: string;
+}): {
+  isValid: boolean;
+  errors: Record<string, string>;
+  normalizedPhone: string;
+} {
+  const errors: Record<string, string> = {};
+  const trimmedPhone = String(phone || "").trim();
+  const trimmedAccount = String(cbeAccount || "").replace(/\s+/g, "");
+
+  if (method === "telebirr") {
+    if (!isValidEthiopianMobileDigits(trimmedPhone)) {
+      errors.ethiopianPhone =
+        "Enter a valid Ethiopian mobile number (e.g. +251 91 100 0000 or 0911000000).";
+    }
+  } else if (method === "cbe_birr") {
+    const validPhone = isValidEthiopianMobileDigits(trimmedPhone);
+    const validAccount = /^\d{10,13}$/.test(trimmedAccount);
+    if (!validPhone && !validAccount) {
+      errors.cbeAccount =
+        "Enter a valid CBE account number (10–13 digits) or Ethiopian mobile number.";
+    }
+  } else if (method === "chapa") {
+    if (!String(chapaChannel || "").trim()) {
+      errors.chapaChannel = "Select a Chapa payment rail.";
+    }
+    if (!isValidEthiopianMobileDigits(trimmedPhone)) {
+      errors.ethiopianPhone =
+        "Enter a valid Ethiopian phone number for Chapa verification.";
+    }
+  }
+
+  return {
+    isValid: Object.keys(errors).length === 0,
+    errors,
+    normalizedPhone: isValidEthiopianMobileDigits(trimmedPhone)
+      ? formatEthiopianPhone(trimmedPhone)
+      : trimmedPhone,
   };
 }

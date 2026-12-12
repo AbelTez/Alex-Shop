@@ -20,7 +20,7 @@ type StorefrontTab = "goods" | "services" | "reviews";
  */
 export default function StorefrontPage() {
   const { slug } = useParams();
-  const { formatPrice } = useMarketplace();
+  const { formatPrice, formatDate, locale } = useMarketplace();
   const storeQuery = usePublicStorefrontQuery(slug);
   const [activeTab, setActiveTab] = useState<StorefrontTab>("goods");
 
@@ -118,10 +118,12 @@ export default function StorefrontPage() {
                 <span className="inline-flex items-center gap-1">
                   <HiOutlineCalendarDays className="h-4 w-4 text-slate-400" />
                   Member since{" "}
-                  {new Date(seller.joinedAt).toLocaleDateString("en-US", {
-                    month: "short",
-                    year: "numeric",
-                  })}
+                  {locale === "am"
+                    ? formatDate(seller.joinedAt)
+                    : new Date(seller.joinedAt).toLocaleDateString("en-US", {
+                        month: "short",
+                        year: "numeric",
+                      })}
                 </span>
               </div>
             </div>

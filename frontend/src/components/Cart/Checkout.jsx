@@ -13,7 +13,9 @@ import {
   calculateCheckoutSummary,
   validateCardDetails,
   validateCheckoutContactAndShipping,
+  validateEthiopianMobilePayment,
 } from "../../utils/checkoutHelpers";
+import { formatEthiopianPhone } from "../../utils/ethiopianDate";
 import { analytics } from "../../utils/analytics";
 import CheckoutSummary from "./CheckoutSummary";
 import PaypalButton from "./PaypalButton";
@@ -99,6 +101,11 @@ function CheckoutForm({
     cardNumber: "",
     expiry: "",
     cvc: "",
+  });
+  const [ethiopianPayDetails, setEthiopianPayDetails] = useState({
+    phone: "",
+    cbeAccount: "",
+    chapaChannel: "Telebirr Wallet",
   });
   const [isPaypalReady, setIsPaypalReady] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -343,6 +350,46 @@ function CheckoutForm({
         resolvedPaymentMethod: `Card •••• ${last4}`,
         isPaid: true,
         paymentDetails: { last4 },
+      });
+      return;
+    }
+
+    if (
+      paymentMethod === "telebirr" ||
+      paymentMethod === "cbe_birr" ||
+      paymentMethod === "chapa"
+    ) {
+      const ethValidation = validateEthiopianMobilePayment({
+        method: paymentMethod,
+        phone: ethiopianPayDetails.phone,
+        cbeAccount: ethiopianPayDetails.cbeAccount,
+        chapaChannel: ethiopianPayDetails.chapaChannel,
+      });
+      if (!ethValidation.isValid) {
+        setFieldErrors((prev) => ({ ...prev, ...ethValidation.errors }));
+        toast.error("Please verify your Ethiopian mobile payment details.");
+        return;
+      }
+
+      const methodLabels = {
+        telebirr: "Telebirr",
+        cbe_birr: "CBE Birr",
+        chapa: "Chapa",
+      };
+      void submitFinalOrder({
+        resolvedPaymentMethod: methodLabels[paymentMethod],
+        isPaid: true,
+        paymentDetails: {
+          provider: methodLabels[paymentMethod],
+          phone: ethValidation.normalizedPhone,
+          channel:
+            paymentMethod === "chapa"
+              ? ethiopianPayDetails.chapaChannel
+              : undefined,
+          accountRef: ethiopianPayDetails.cbeAccount
+            ? ethiopianPayDetails.cbeAccount.slice(-4)
+            : undefined,
+        },
       });
       return;
     }
@@ -955,26 +1002,47 @@ function CheckoutForm({
               </span>
             </div>
 
-            <div className="mb-5 grid grid-cols-3 gap-2">
+            <div
+              className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-3"
+              role="group"
+              aria-label={t("checkout.paymentHeading")}
+            >
               {[
-                { id: "card", label: "Credit Card" },
-                { id: "paypal", label: "PayPal" },
-                { id: "cod", label: "Cash on Delivery" },
+                { id: "card", label: "Credit Card", badge: "Global" },
+                { id: "telebirr", label: "Telebirr", badge: "ET Mobile" },
+                { id: "cbe_birr", label: "CBE Birr", badge: "Bank / Mobile" },
+                { id: "chapa", label: "Chapa", badge: "ET Gateway" },
+                { id: "paypal", label: "PayPal", badge: "Global" },
+                { id: "cod", label: "Cash on Delivery", badge: "Pay on Arrival" },
               ].map((opt) => (
                 <button
                   type="button"
                   key={opt.id}
+                  aria-pressed={paymentMethod === opt.id}
                   onClick={() => {
                     setPaymentMethod(opt.id);
                     setIsPaypalReady(false);
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      ethiopianPhone: undefined,
+                      cbeAccount: undefined,
+                      chapaChannel: undefined,
+                    }));
                   }}
-                  className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
+                  className={`flex flex-col items-start rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition ${
                     paymentMethod === opt.id
                       ? "border-black bg-black text-white"
                       : "border-gray-200 text-gray-700 hover:border-black"
                   }`}
                 >
-                  {opt.label}
+                  <span>{opt.label}</span>
+                  <span
+                    className={`mt-0.5 text-[10px] font-medium ${
+                      paymentMethod === opt.id ? "text-gray-300" : "text-gray-500"
+                    }`}
+                  >
+                    {opt.badge}
+                  </span>
                 </button>
               ))}
             </div>
@@ -1103,6 +1171,134 @@ function CheckoutForm({
                   Pending Payment
                 </span>
                 .
+              </div>
+            )}
+
+            {(paymentMethod === "telebirr" ||
+              paymentMethod === "cbe_birr" ||
+              paymentMethod === "chapa") && (
+              <div className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-emerald-900">
+                    {paymentMethod === "telebirr" &&
+                      "Telebirr Instant USSD / SuperApp Push"}
+                    {paymentMethod === "cbe_birr" &&
+                      "Commercial Bank of Ethiopia · CBE Birr"}
+                    {paymentMethod === "chapa" &&
+                      "Chapa Hosted Local Payment Gateway"}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEthiopianPayDetails((prev) => ({
+                        ...prev,
+                        phone: "+251 91 123 4567",
+                        cbeAccount: "1000234567890",
+                      }))
+                    }
+                    className="rounded-full border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                  >
+                    Fill Demo +251 Number
+                  </button>
+                </div>
+
+                {paymentMethod === "chapa" && (
+                  <div>
+                    <label
+                      htmlFor="chapa-channel-select"
+                      className="mb-1 block text-xs font-semibold text-gray-700"
+                    >
+                      Chapa Wallet / Bank Rail
+                    </label>
+                    <select
+                      id="chapa-channel-select"
+                      value={ethiopianPayDetails.chapaChannel}
+                      onChange={(e) =>
+                        setEthiopianPayDetails({
+                          ...ethiopianPayDetails,
+                          chapaChannel: e.target.value,
+                        })
+                      }
+                      className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                    >
+                      <option value="Telebirr Wallet">Telebirr Wallet</option>
+                      <option value="CBE Birr">CBE Birr</option>
+                      <option value="Awash Birr">Awash Birr</option>
+                      <option value="Amole / Dashen">Amole / Dashen</option>
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="ethiopian-mobile-input"
+                    className="mb-1 block text-xs font-semibold text-gray-700"
+                  >
+                    Ethiopian Mobile Number (+251)
+                  </label>
+                  <input
+                    id="ethiopian-mobile-input"
+                    type="tel"
+                    value={ethiopianPayDetails.phone}
+                    onChange={(e) =>
+                      setEthiopianPayDetails({
+                        ...ethiopianPayDetails,
+                        phone: e.target.value,
+                      })
+                    }
+                    placeholder="+251 91 123 4567 or 0911234567"
+                    className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                  />
+                  {ethiopianPayDetails.phone.trim() && (
+                    <p className="mt-1 text-[11px] text-gray-600">
+                      Formatted:{" "}
+                      <span className="font-mono font-semibold text-gray-900">
+                        {formatEthiopianPhone(ethiopianPayDetails.phone)}
+                      </span>
+                    </p>
+                  )}
+                  {fieldErrors.ethiopianPhone && (
+                    <p className="mt-1 text-xs text-red-600">
+                      {fieldErrors.ethiopianPhone}
+                    </p>
+                  )}
+                </div>
+
+                {paymentMethod === "cbe_birr" && (
+                  <div>
+                    <label
+                      htmlFor="cbe-account-input"
+                      className="mb-1 block text-xs font-semibold text-gray-700"
+                    >
+                      CBE Account Number (optional if mobile entered)
+                    </label>
+                    <input
+                      id="cbe-account-input"
+                      type="text"
+                      inputMode="numeric"
+                      value={ethiopianPayDetails.cbeAccount}
+                      onChange={(e) =>
+                        setEthiopianPayDetails({
+                          ...ethiopianPayDetails,
+                          cbeAccount: e.target.value.replace(/\D/g, ""),
+                        })
+                      }
+                      placeholder="1000234567890"
+                      className="w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm focus:border-black focus:outline-none"
+                    />
+                    {fieldErrors.cbeAccount && (
+                      <p className="mt-1 text-xs text-red-600">
+                        {fieldErrors.cbeAccount}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <p className="text-[11px] text-emerald-900">
+                  Authorized payments enter{" "}
+                  <span className="font-semibold">Rabbit Escrow Held</span>{" "}
+                  immediately and release only after buyer confirmation.
+                </p>
               </div>
             )}
 

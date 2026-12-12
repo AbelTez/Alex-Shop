@@ -29,6 +29,15 @@ html[data-data-saver="true"] * {
   outline-offset: 2px;
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 @theme {
   --color-rabbit-red: #ea2e0e;
   --color-brand-primary: #ea2e0e;

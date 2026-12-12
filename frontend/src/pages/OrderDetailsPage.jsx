@@ -10,6 +10,7 @@ import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "../context/authContext";
 import { useCart } from "../context/cartContext";
+import { useMarketplace } from "../context/marketplaceContext";
 import { useOrders } from "../context/orderContext";
 import { useProducts } from "../context/productContext";
 import EscrowTimelinePanel from "../components/Marketplace/EscrowTimelinePanel";
@@ -157,6 +158,7 @@ export default function OrderDetailsPage() {
 
   const { id } = useParams();
   const { user, isAdmin } = useAuth();
+  const { formatDate } = useMarketplace();
   const { publishedProducts } = useProducts();
   const { addItem, openDrawer } = useCart();
   const { cancelOrder, requestOrderReturn } = useOrders();
@@ -332,10 +334,7 @@ export default function OrderDetailsPage() {
                   Shipment Progress
                 </h2>
                 <p className="text-xs text-gray-500">
-                  Placed on{" "}
-                  {new Date(order.createdAt).toLocaleDateString("en-US", {
-                    dateStyle: "long",
-                  })}
+                  Placed on {formatDate(order.createdAt)}
                 </p>
               </div>
 

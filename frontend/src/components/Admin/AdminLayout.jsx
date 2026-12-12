@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FaBars } from "react-icons/fa";
 import { Outlet } from "react-router-dom";
 import AdminSidebar from "./AdminSidebar";
+import DemoRoleSwitcher from "../Common/DemoRoleSwitcher";
 
 export default function AdminLayout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -45,9 +46,10 @@ export default function AdminLayout() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-auto bg-gray-50 p-6">
+      <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto bg-gray-50 p-6">
         <Outlet />
       </main>
+      <DemoRoleSwitcher />
     </div>
   );
 }

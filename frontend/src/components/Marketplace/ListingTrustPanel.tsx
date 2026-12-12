@@ -72,7 +72,7 @@ const TRUST_CONTENT_BY_FLOW: Record<FulfillmentType, TrustContent> = {
 export default function ListingTrustPanel({ listing }: { listing: Listing }) {
   const { user } = useAuth();
   const { publishedProducts } = useProducts();
-  const { formatPrice, t } = useMarketplace();
+  const { formatPrice, formatDate, locale, t } = useMarketplace();
   const { openThreadMutation } = useChatMutations();
 
   const [legendOpen, setLegendOpen] = useState(false);
@@ -89,11 +89,13 @@ export default function ListingTrustPanel({ listing }: { listing: Listing }) {
   const memberSince = useMemo(() => {
     const raw = fullSeller?.joinedAt;
     if (!raw) return null;
-    return new Date(raw).toLocaleDateString("en-US", {
-      month: "short",
-      year: "numeric",
-    });
-  }, [fullSeller]);
+    return locale === "am"
+      ? formatDate(raw)
+      : new Date(raw).toLocaleDateString("en-US", {
+          month: "short",
+          year: "numeric",
+        });
+  }, [fullSeller, locale, formatDate]);
 
   const otherSellerListings = useMemo(() => {
     const sourceCatalog =

@@ -1,9 +1,16 @@
 import { HiOutlineCheckCircle, HiOutlinePrinter } from "react-icons/hi2";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../context/authContext";
+import { useMarketplace } from "../context/marketplaceContext";
 import { useOrderByIdQuery } from "../hooks/queries/useOrdersQueries";
 import { useDocumentMeta } from "../hooks/useDocumentMeta";
-function formatEstimatedWindow(createdAt, shippingMethod = "") {
+
+function formatEstimatedWindow(
+  createdAt,
+  shippingMethod = "",
+  formatDate = (d) =>
+    new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+) {
   const baseDate = new Date(createdAt || Date.now());
   const isExpress = shippingMethod.toLowerCase().includes("express");
   const minDate = new Date(baseDate);
@@ -11,9 +18,7 @@ function formatEstimatedWindow(createdAt, shippingMethod = "") {
   minDate.setDate(baseDate.getDate() + (isExpress ? 1 : 4));
   maxDate.setDate(baseDate.getDate() + (isExpress ? 2 : 7));
 
-  const fmt = (d) =>
-    d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  return `${fmt(minDate)} – ${fmt(maxDate)}`;
+  return `${formatDate(minDate)} – ${formatDate(maxDate)}`;
 }
 
 export default function OrderConfirmationPage() {
@@ -27,6 +32,7 @@ export default function OrderConfirmationPage() {
   const { id } = useParams();
   const location = useLocation();
   const { isAuthenticated } = useAuth();
+  const { formatDate } = useMarketplace();
   const stateOrder = location.state?.order || null;
   const needsFetch = Boolean(id && stateOrder?._id !== id);
   const orderQuery = useOrderByIdQuery(needsFetch ? id : undefined);
@@ -106,10 +112,7 @@ export default function OrderConfirmationPage() {
               #{order._id}
             </h2>
             <p className="mt-1 text-sm text-gray-500">
-              Placed on{" "}
-              {new Date(order.createdAt).toLocaleDateString("en-US", {
-                dateStyle: "long",
-              })}
+              Placed on {formatDate(order.createdAt)}
             </p>
             {order.trackingNumber && (
               <p className="mt-1 text-xs text-gray-500">
@@ -124,7 +127,11 @@ export default function OrderConfirmationPage() {
           <div className="text-left sm:text-right">
             <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
               Est. Delivery:{" "}
-              {formatEstimatedWindow(order.createdAt, order.shippingMethod)}
+              {formatEstimatedWindow(
+                order.createdAt,
+                order.shippingMethod,
+                formatDate,
+              )}
             </span>
             <p className="mt-2 text-xs text-gray-500">{order.shippingMethod}</p>
             {order.escrow && (

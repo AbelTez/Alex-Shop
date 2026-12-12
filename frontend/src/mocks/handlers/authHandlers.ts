@@ -84,6 +84,15 @@ export const SEED_USERS: StoredUserRecord[] = [
     createdAt: "2026-10-01T10:00:00.000Z",
     addresses: [],
   },
+  {
+    _id: "usr-seller-tech",
+    name: "Dawit Mekonnen",
+    email: "seller@techhub.et",
+    password: "seller123",
+    role: "customer",
+    createdAt: "2026-02-14T10:00:00.000Z",
+    addresses: [],
+  },
 ];
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

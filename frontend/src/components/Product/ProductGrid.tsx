@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { Listing } from "../../types/listing";
 import ProductCard from "./ProductCard";
 import QuickViewModal from "./QuickViewModal";
@@ -23,6 +23,7 @@ export default function ProductGrid({
 }: ProductGridProps) {
   const [quickViewTarget, setQuickViewTarget] =
     useState<QuickViewTarget | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
 
   const handleOpenQuickView = useCallback(
     (product: GridProduct, initialColor: string) => {
@@ -33,6 +34,40 @@ export default function ProductGrid({
 
   const handleCloseQuickView = useCallback(() => {
     setQuickViewTarget(null);
+  }, []);
+
+  const handleGridKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!gridRef.current) return;
+    if (
+      event.key !== "ArrowRight" &&
+      event.key !== "ArrowLeft" &&
+      event.key !== "Home" &&
+      event.key !== "End"
+    ) {
+      return;
+    }
+
+    const activeEl = document.activeElement as HTMLElement | null;
+    if (!activeEl?.hasAttribute("data-grid-card-link")) return;
+
+    const cardLinks = Array.from(
+      gridRef.current.querySelectorAll<HTMLElement>("[data-grid-card-link='true']"),
+    );
+    const currentIndex = cardLinks.indexOf(activeEl);
+    if (currentIndex === -1 || cardLinks.length === 0) return;
+
+    event.preventDefault();
+    let nextIndex = currentIndex;
+    if (event.key === "ArrowRight") {
+      nextIndex = (currentIndex + 1) % cardLinks.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (currentIndex - 1 + cardLinks.length) % cardLinks.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = cardLinks.length - 1;
+    }
+    cardLinks[nextIndex]?.focus();
   }, []);
 
   if (isLoading) {
@@ -67,6 +102,8 @@ export default function ProductGrid({
   return (
     <>
       <div
+        ref={gridRef}
+        onKeyDown={handleGridKeyDown}
         className={`grid grid-cols-1 gap-6 sm:grid-cols-2 ${
           isPromotedGrid ? "lg:grid-cols-3" : "md:grid-cols-3 lg:grid-cols-4"
         }`}

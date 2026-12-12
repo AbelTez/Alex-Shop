@@ -1,4 +1,4 @@
-name: CI
+name: Marketplace Frontend CI
 
 on:
   push:
@@ -6,74 +6,69 @@ on:
   pull_request:
     branches: [main]
 
-# Cancel superseded runs on the same ref rather than queueing them.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
-defaults:
-  run:
-    working-directory: frontend
-
 jobs:
-  verify:
-    name: Types, lint, unit tests, builds
+  quality-and-build:
+    name: Typecheck, Lint, Unit & Accessibility Tests, Build, Storybook
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
+          node-version: "22"
+          cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Typecheck
+      - name: TypeScript typecheck
         run: npm run typecheck
 
-      - name: Lint
+      - name: ESLint check
         run: npm run lint
 
-      - name: Unit and integration tests
+      - name: Vitest suite (flows, escrow, schema, axe-core a11y)
         run: npm run test:run
 
-      - name: Production build
+      - name: Production Vite build
         run: npm run build
 
-      - name: Storybook build
+      - name: Storybook static build
         run: npm run build-storybook
 
-  e2e:
-    name: End-to-end funnel
+  e2e-and-lighthouse:
+    name: Playwright E2E & Lighthouse CI
     runs-on: ubuntu-latest
+    needs: quality-and-build
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
+          node-version: "22"
+          cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
-      # Only Chromium is configured in playwright.config.ts.
-      - name: Install Playwright browser
+      - name: Build production dist
+        run: npm run build
+
+      - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      # The config's webServer builds and previews the app, so the suite runs
-      # against the real production bundle with MSW serving the API.
-      - name: Run Playwright
-        run: npm run test:e2e
+      - name: Run Playwright E2E funnels
+        run: npx playwright test --project=chromium-desktop
 
-      - name: Upload report on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report
-          path: frontend/playwright-report
-          retention-days: 7
+      - name: Run Lighthouse CI budgets
+        run: npx --yes @lhci/cli@0.14.x autorun

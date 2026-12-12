@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   HiOutlineExclamationTriangle,
   HiOutlineShoppingBag,
@@ -64,13 +65,13 @@ export default function CartDrawer() {
     }
   };
 
-  return (
+  const drawerLayer = (
     <>
       {/* Backdrop */}
       <div
         onClick={closeDrawer}
         aria-hidden="true"
-        className={`fixed inset-0 z-40 bg-black/40 backdrop-blur-xs transition-opacity duration-300 ${
+        className={`fixed inset-0 z-[60] bg-black/40 backdrop-blur-xs transition-opacity duration-300 ${
           isDrawerOpen
             ? "visible opacity-100"
             : "pointer-events-none invisible opacity-0"
@@ -85,7 +86,7 @@ export default function CartDrawer() {
         aria-modal={isDrawerOpen}
         aria-hidden={!isDrawerOpen}
         aria-label="Shopping cart"
-        className={`fixed right-0 top-0 z-50 flex h-full w-full max-w-md transform flex-col bg-white shadow-2xl transition-all duration-300 focus:outline-none ${
+        className={`fixed inset-y-0 right-0 z-[70] flex w-full max-w-md transform flex-col bg-white shadow-2xl transition-all duration-300 focus:outline-none ${
           isDrawerOpen ? "visible translate-x-0" : "invisible translate-x-full"
         }`}
       >
@@ -277,4 +278,7 @@ export default function CartDrawer() {
       </aside>
     </>
   );
+
+  if (typeof document === "undefined") return drawerLayer;
+  return createPortal(drawerLayer, document.body);
 }

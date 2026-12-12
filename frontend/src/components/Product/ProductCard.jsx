@@ -60,7 +60,8 @@ export default function ProductCard({
   const totalStock = useMemo(() => getListingTotalStock(item), [item]);
 
   const { isInWishlist, toggleWishlist } = useWishlist();
-  const { formatPrice, isInCompare, toggleCompare } = useMarketplace();
+  const { formatPrice, isInCompare, toggleCompare, optimizeMediaUrl } =
+    useMarketplace();
   const wishlisted = isInWishlist(productId);
   const comparing = isInCompare(productId);
   const locationLabel = formatListingLocation(item.location);
@@ -91,13 +92,16 @@ export default function ProductCard({
       <div className="relative mb-3.5 h-60 w-full overflow-hidden rounded-xl bg-gray-100">
         <Link
           to={`/product/${productId}`}
+          data-grid-card-link="true"
           aria-label={`View ${item.name}`}
           className="block h-full w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-black"
         >
           <img
             loading="lazy"
             decoding="async"
-            src={images[0]?.url}
+            width={360}
+            height={240}
+            src={optimizeMediaUrl(images[0]?.url)}
             alt={images[0]?.altText || item.name}
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           />

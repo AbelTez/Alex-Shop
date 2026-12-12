@@ -13,6 +13,7 @@ import { useListingsQuery } from "../hooks/queries/useListingsQueries";
 import { useDocumentMeta } from "../hooks/useDocumentMeta";
 import { analytics } from "../utils/analytics";
 import { getFulfillmentMeta } from "../utils/listingHelpers";
+import { readCachedCatalogSnapshot } from "../utils/offlineCache";
 
 const CHIP_CONFIG = [
   { key: "search", label: "Search", multi: false },
@@ -29,7 +30,7 @@ const CHIP_CONFIG = [
 export default function Collection() {
   const { collection = "all" } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { selectedLocation, setSelectedLocation } = useMarketplace();
+  const { selectedLocation, setSelectedLocation, isOnline } = useMarketplace();
   const sideBarRef = useRef(null);
   const [isSideBarOpen, setIsSideBarOpen] = useState(false);
 
@@ -102,6 +103,11 @@ export default function Collection() {
     if (promotedIds.size === 0) return resultState.items;
     return resultState.items.filter((item) => !promotedIds.has(item._id));
   }, [resultState.items, resultState.promotedItems]);
+
+  const offlineFallbackItems = useMemo(() => {
+    if (!resultState.error || isOnline) return [];
+    return readCachedCatalogSnapshot();
+  }, [resultState.error, isOnline]);
 
   const toggleSideBar = () => {
     setIsSideBarOpen((prev) => !prev);
@@ -349,7 +355,14 @@ export default function Collection() {
           </div>
         )}
 
-        {resultState.error ? (
+        {resultState.error && offlineFallbackItems.length > 0 ? (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900">
+              Showing cached listings while offline ({offlineFallbackItems.length} saved).
+            </div>
+            <ProductGrid products={offlineFallbackItems} />
+          </div>
+        ) : resultState.error ? (
           <div className="rounded-2xl border border-red-100 bg-red-50 p-6 text-center text-sm text-red-600">
             {resultState.error}
           </div>
