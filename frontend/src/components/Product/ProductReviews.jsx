@@ -12,12 +12,24 @@ import { queryKeys } from "../../lib/queryClient";
 
 function StarDisplay({ rating, sizeClass = "h-4 w-4" }) {
   return (
-    <div className="flex items-center gap-0.5" aria-label={`${rating} out of 5 stars`}>
+    <div
+      role="img"
+      className="flex items-center gap-0.5"
+      aria-label={`${rating} out of 5 stars`}
+    >
       {[1, 2, 3, 4, 5].map((star) =>
         star <= Math.round(rating) ? (
-          <FaStar key={star} className={`${sizeClass} text-amber-400`} />
+          <FaStar
+            key={star}
+            className={`${sizeClass} text-amber-400`}
+            aria-hidden="true"
+          />
         ) : (
-          <FaRegStar key={star} className={`${sizeClass} text-gray-300`} />
+          <FaRegStar
+            key={star}
+            className={`${sizeClass} text-gray-300`}
+            aria-hidden="true"
+          />
         ),
       )}
     </div>

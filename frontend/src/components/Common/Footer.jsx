@@ -20,6 +20,7 @@ const SHOP_LINKS = [
 const SUPPORT_LINKS = [
   { label: "Post a Request", to: "/requests/new" },
   { label: "My Requests", to: "/requests" },
+  { label: "Seller Leads Desk", to: "/seller/leads" },
   { label: "Become a Seller", to: "/become-seller" },
   { label: "Seller Dashboard", to: "/seller/dashboard" },
   { label: "Contact Us", to: "/contact" },

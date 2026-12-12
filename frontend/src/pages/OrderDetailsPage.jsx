@@ -15,6 +15,7 @@ import { useOrders } from "../context/orderContext";
 import { useProducts } from "../context/productContext";
 import DiasporaRecipientCard from "../components/Marketplace/DiasporaRecipientCard";
 import EscrowTimelinePanel from "../components/Marketplace/EscrowTimelinePanel";
+import LinkedBookingsCard from "../components/Marketplace/LinkedBookingsCard";
 import { useOrderByIdQuery } from "../hooks/queries/useOrdersQueries";
 import { useModalBehavior } from "../hooks/useModalBehavior";
 import { reorderOrderItems } from "../utils/reorderHelpers";
@@ -466,6 +467,8 @@ export default function OrderDetailsPage() {
             </div>
           </section>
         )}
+
+        <LinkedBookingsCard bookings={order.linkedBookings} headingLevel="h2" />
 
         {/* Active Return / RMA Label Card */}
         {order.escrow && (

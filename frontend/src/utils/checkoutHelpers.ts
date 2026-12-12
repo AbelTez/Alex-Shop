@@ -211,6 +211,8 @@ export function splitCheckoutBySeller({
       sellerId,
       sellerName,
       categoryId: item.categoryId,
+      ...(item.itemType ? { itemType: item.itemType } : {}),
+      ...(item.serviceBooking ? { serviceBooking: item.serviceBooking } : {}),
     });
   }
 
@@ -258,14 +260,22 @@ export function splitCheckoutBySeller({
     const discountedSubtotal = Number(
       Math.max(0, draft.subtotal - draft.discount).toFixed(2),
     );
-    const isFreeVendorShipping =
-      hasFreeShippingCoupon || discountedSubtotal >= FREE_SHIPPING_THRESHOLD;
+    const isServiceOnlySplit =
+      draft.items.length > 0 &&
+      draft.items.every((line) => line.itemType === "service_booking");
 
-    const shipping = calculateCheckoutShipping({
-      shippingMethodId,
-      country,
-      isFreeStandardShipping: isFreeVendorShipping,
-    });
+    const isFreeVendorShipping =
+      isServiceOnlySplit ||
+      hasFreeShippingCoupon ||
+      discountedSubtotal >= FREE_SHIPPING_THRESHOLD;
+
+    const shipping = isServiceOnlySplit
+      ? { name: "On-Site / Scheduled Service", cost: 0 }
+      : calculateCheckoutShipping({
+          shippingMethodId,
+          country,
+          isFreeStandardShipping: isFreeVendorShipping,
+        });
 
     const tax = Number((discountedSubtotal * taxRate).toFixed(2));
 

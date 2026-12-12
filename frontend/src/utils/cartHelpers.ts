@@ -1,4 +1,9 @@
-import type { Listing, ListingVariant } from "../types/listing.ts";
+import {
+  isBookingListing,
+  type Listing,
+  type ListingVariant,
+  type ServiceBookingCartMeta,
+} from "../types/listing.ts";
 import { findVariant } from "./listingHelpers.ts";
 
 /**
@@ -31,6 +36,8 @@ export interface CartItem {
   quantity: number;
   isUnavailable: boolean;
   unavailableReason: string;
+  itemType?: "product" | "service_booking";
+  serviceBooking?: ServiceBookingCartMeta;
 }
 
 export interface AppliedCoupon {
@@ -120,6 +127,37 @@ export function hydrateCartItems(
         maxStock: 0,
         isUnavailable: true,
         unavailableReason: "No longer available",
+      };
+    }
+
+    if (item.itemType === "service_booking" && item.serviceBooking) {
+      if (!isBookingListing(listing)) {
+        return {
+          ...item,
+          maxStock: 0,
+          isUnavailable: true,
+          unavailableReason: "Service no longer bookable",
+        };
+      }
+      const discountPct = Math.max(
+        0,
+        Math.min(80, Number(item.serviceBooking.bundleDiscountPercent || 0)),
+      );
+      const baseRate = Number(listing.price) || 0;
+      const discountedRate = Number((baseRate * (1 - discountPct / 100)).toFixed(2));
+      return {
+        ...item,
+        sellerId: listing.sellerId,
+        sellerName: listing.seller?.storeName || item.sellerName || "Service Partner",
+        sellerSlug: listing.seller?.slug,
+        categoryId: listing.categoryId,
+        price: discountedRate,
+        originalPrice: discountPct > 0 ? baseRate : null,
+        maxStock: 1,
+        quantity: 1,
+        image: listing.images?.[0]?.url || item.image || FALLBACK_IMAGE,
+        isUnavailable: false,
+        unavailableReason: "",
       };
     }
 
@@ -324,5 +362,37 @@ export function mergeCartItem(
     items: nextItems,
     addedQuantity,
     clamped: combined > maxStock,
+  };
+}
+
+/**
+ * Adds or updates a paired cross-flow `service_booking` item (installation slot
+ * or certified inspection) inside an existing cart array without consuming SKU stock.
+ */
+export function mergeBundledServiceItem(
+  items: CartItem[],
+  serviceCartItem: CartItem,
+): MergeCartResult {
+  const existingIndex = items.findIndex(
+    (entry) => entry.sku === serviceCartItem.sku,
+  );
+  if (existingIndex === -1) {
+    return {
+      items: [...items, { ...serviceCartItem, quantity: 1, maxStock: 1 }],
+      addedQuantity: 1,
+      clamped: false,
+    };
+  }
+
+  const nextItems = [...items];
+  nextItems[existingIndex] = {
+    ...serviceCartItem,
+    quantity: 1,
+    maxStock: 1,
+  };
+  return {
+    items: nextItems,
+    addedQuantity: 0,
+    clamped: false,
   };
 }

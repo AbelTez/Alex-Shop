@@ -227,6 +227,20 @@ export default function NavBar() {
             >
               My Orders &amp; Escrow
             </Link>
+            <Link
+              to="/requests"
+              onClick={closeNavDrawer}
+              className="flex min-h-[40px] items-center rounded-xl px-3 text-xs font-semibold text-slate-700 hover:bg-gray-100"
+            >
+              My Requests &amp; Quotes
+            </Link>
+            <Link
+              to="/requests/new"
+              onClick={closeNavDrawer}
+              className="flex min-h-[40px] items-center rounded-xl px-3 text-xs font-semibold text-slate-700 hover:bg-gray-100"
+            >
+              Post a Request
+            </Link>
           </div>
 
           {/* Mobile Location & Regional Preferences */}

@@ -2,8 +2,19 @@ import { http, HttpResponse } from "msw";
 import { API_STORAGE_KEYS } from "../../api/client.ts";
 import { buildInitialEscrowRecord } from "../../data/chatSeeds.ts";
 import { SEED_LISTINGS } from "../../data/listings.ts";
+import type { BookingRecord } from "../../api/interactionsApi.ts";
+import {
+  SEED_BUYER_REQUESTS,
+  SEED_SELLER_QUOTES,
+} from "../../data/requestSeeds.ts";
 import type { ChatThread, EscrowRecord } from "../../types/chat.ts";
-import { isBuyNowListing, type Listing } from "../../types/listing.ts";
+import {
+  isBookingListing,
+  isBuyNowListing,
+  type Listing,
+  type ServiceBookingCartMeta,
+} from "../../types/listing.ts";
+import type { BuyerRequest, SellerQuote } from "../../types/request.ts";
 import type { VendorSubOrder } from "../../types/seller.ts";
 import {
   buildDiasporaShippingAddress,
@@ -37,6 +48,8 @@ export interface OrderLineItem {
   sellerName?: string;
   sellerSlug?: string;
   categoryId?: string;
+  itemType?: "product" | "service_booking";
+  serviceBooking?: ServiceBookingCartMeta;
 }
 
 export interface OrderRecord {
@@ -67,6 +80,7 @@ export interface OrderRecord {
   diasporaOrder?: DiasporaRecipientDetails;
   orderItems: OrderLineItem[];
   subOrders?: VendorSubOrder[];
+  linkedBookings?: BookingRecord[];
   totalPlatformCommission?: number;
   escrow?: EscrowRecord;
   acceptedOffer?: {
@@ -74,6 +88,14 @@ export interface OrderRecord {
     offerId: string;
     listingId: string;
     agreedPriceUsd: number;
+  };
+  acceptedQuote?: {
+    requestId: string;
+    quoteId: string;
+    requestTitle?: string;
+    agreedPriceUsd?: number;
+    sellerId?: string;
+    sellerName?: string;
   };
   subtotal: number;
   discount: number;
@@ -359,6 +381,58 @@ export const ordersHandlers = [
       }
     }
 
+    const acceptedQuoteRef = payload.acceptedQuote;
+    let verifiedRequests: BuyerRequest[] | null = null;
+    let verifiedQuotes: SellerQuote[] | null = null;
+    if (acceptedQuoteRef?.requestId && acceptedQuoteRef?.quoteId) {
+      verifiedRequests = readMockStore<BuyerRequest[]>(
+        API_STORAGE_KEYS.BUYER_REQUESTS,
+        SEED_BUYER_REQUESTS,
+      );
+      verifiedQuotes = readMockStore<SellerQuote[]>(
+        API_STORAGE_KEYS.SELLER_QUOTES,
+        SEED_SELLER_QUOTES,
+      );
+      const targetReq = verifiedRequests.find(
+        (r) => r._id === acceptedQuoteRef.requestId,
+      );
+      const targetQuote = verifiedQuotes.find(
+        (q) =>
+          q._id === acceptedQuoteRef.quoteId &&
+          q.requestId === acceptedQuoteRef.requestId,
+      );
+      if (!targetReq) {
+        return HttpResponse.json(
+          { message: "Buyer request not found.", code: "REQUEST_NOT_FOUND" },
+          { status: 404 },
+        );
+      }
+      if (!targetQuote) {
+        return HttpResponse.json(
+          { message: "Seller quote not found.", code: "QUOTE_NOT_FOUND" },
+          { status: 404 },
+        );
+      }
+      if (targetQuote.status === "paid" || targetQuote.orderId) {
+        return HttpResponse.json(
+          {
+            message: "This quote has already been paid.",
+            code: "OFFER_ALREADY_PAID",
+          },
+          { status: 409 },
+        );
+      }
+      if (targetQuote.status !== "accepted") {
+        return HttpResponse.json(
+          {
+            message: "Only an accepted quote can be paid.",
+            code: "QUOTE_NOT_ACCEPTED",
+          },
+          { status: 409 },
+        );
+      }
+    }
+
     if (
       !payload?.customerEmail ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.customerEmail)
@@ -386,7 +460,20 @@ export const ordersHandlers = [
       );
     }
 
+    const stagedBookings: Array<{
+      item: OrderLineItem;
+      serviceListing: Listing;
+    }> = [];
+
     for (const item of payload.orderItems) {
+      const isAcceptedQuoteItem =
+        Boolean(acceptedQuoteRef) &&
+        (item.sku === `QUOTE-${acceptedQuoteRef?.quoteId}` ||
+          item.productId === acceptedQuoteRef?.requestId);
+      if (isAcceptedQuoteItem) {
+        continue;
+      }
+
       const pIdx = updatedListings.findIndex((p) => p._id === item.productId);
       if (pIdx === -1 || updatedListings[pIdx].status !== "published") {
         return HttpResponse.json(
@@ -399,6 +486,20 @@ export const ordersHandlers = [
       }
 
       const listing = updatedListings[pIdx];
+      if (item.itemType === "service_booking") {
+        if (!isBookingListing(listing)) {
+          return HttpResponse.json(
+            {
+              message: `${item.name} is not bookable`,
+              code: "VALIDATION_ERROR",
+            },
+            { status: 400 },
+          );
+        }
+        stagedBookings.push({ item, serviceListing: listing });
+        continue;
+      }
+
       const isAgreedOfferItem =
         Boolean(acceptedOfferRef) &&
         acceptedOfferRef?.listingId === listing._id;
@@ -489,6 +590,8 @@ export const ordersHandlers = [
           item.sellerName || listing?.seller?.storeName || "Rabbit Flagship",
         sellerSlug: item.sellerSlug || listing?.seller?.slug,
         categoryId: item.categoryId || listing?.categoryId,
+        ...(item.itemType ? { itemType: item.itemType } : {}),
+        ...(item.serviceBooking ? { serviceBooking: item.serviceBooking } : {}),
       };
     });
 
@@ -512,6 +615,8 @@ export const ordersHandlers = [
         quantity: item.quantity,
         isUnavailable: false,
         unavailableReason: "",
+        ...(item.itemType ? { itemType: item.itemType } : {}),
+        ...(item.serviceBooking ? { serviceBooking: item.serviceBooking } : {}),
       })),
       appliedCoupon:
         Number(payload.discount) > 0
@@ -564,6 +669,41 @@ export const ordersHandlers = [
       orderId,
     );
 
+    const createdBookings: BookingRecord[] = stagedBookings.map(
+      ({ item, serviceListing }, idx) => ({
+        _id: `BKG-${Date.now().toString().slice(-6)}-${idx + 1}`,
+        listingId: serviceListing._id,
+        listingName: serviceListing.name,
+        sellerId: serviceListing.sellerId,
+        slot:
+          item.serviceBooking?.slot ||
+          (isBookingListing(serviceListing)
+            ? serviceListing.availabilitySlots?.[0]
+            : undefined) ||
+          "Tomorrow · 09:00 AM",
+        serviceArea:
+          item.serviceBooking?.serviceArea ||
+          serviceListing.location?.subCity ||
+          serviceListing.location?.city ||
+          "Addis Ababa",
+        customerName:
+          `${resolvedShippingAddress.firstName || ""} ${resolvedShippingAddress.lastName || ""}`.trim() ||
+          "Marketplace Buyer",
+        customerEmail: String(payload.customerEmail || "").trim().toLowerCase(),
+        customerPhone:
+          resolvedShippingAddress.phone || "+251 91 100 0000",
+        notes: item.serviceBooking?.linkedListingName
+          ? `Paired bundle for ${item.serviceBooking.linkedListingName} (Order #${orderId})`
+          : `Bundled with Order #${orderId}`,
+        quotedPrice: Number(item.price || 0),
+        currency: "USD",
+        status: "confirmed",
+        linkedOrderId: orderId,
+        linkedListingId: item.serviceBooking?.linkedListingId,
+        createdAt: nowIso,
+      }),
+    );
+
     const newOrder: OrderRecord = {
       ...(payload as OrderRecord),
       _id: orderId,
@@ -574,6 +714,7 @@ export const ordersHandlers = [
       diasporaOrder: diasporaCheck.normalized || undefined,
       orderItems: enrichedItems,
       subOrders,
+      ...(createdBookings.length > 0 ? { linkedBookings: createdBookings } : {}),
       totalPlatformCommission,
       escrow,
       createdAt: nowIso,
@@ -589,6 +730,16 @@ export const ordersHandlers = [
       API_STORAGE_KEYS.INVENTORY_LOGS,
       [...newLogs, ...logs].slice(0, 200),
     );
+    if (createdBookings.length > 0) {
+      const existingBookings = readMockStore<BookingRecord[]>(
+        API_STORAGE_KEYS.BOOKINGS,
+        [],
+      );
+      writeMockStore(API_STORAGE_KEYS.BOOKINGS, [
+        ...createdBookings,
+        ...existingBookings,
+      ]);
+    }
     saveOrders([newOrder, ...orders]);
 
     if (acceptedOfferRef && verifiedOfferThreads) {
@@ -638,6 +789,30 @@ export const ordersHandlers = [
           timestamp: nowIso,
         });
       }
+    }
+
+    if (acceptedQuoteRef && verifiedQuotes && verifiedRequests) {
+      const nextQuotes = verifiedQuotes.map((q) =>
+        q._id === acceptedQuoteRef.quoteId
+          ? {
+              ...q,
+              status: "paid" as const,
+              orderId,
+              paidAt: nowIso,
+            }
+          : q,
+      );
+      writeMockStore(API_STORAGE_KEYS.SELLER_QUOTES, nextQuotes);
+      const nextRequests = verifiedRequests.map((r) =>
+        r._id === acceptedQuoteRef.requestId
+          ? {
+              ...r,
+              status: "awarded" as const,
+              awardedQuoteId: acceptedQuoteRef.quoteId,
+            }
+          : r,
+      );
+      writeMockStore(API_STORAGE_KEYS.BUYER_REQUESTS, nextRequests);
     }
 
     return HttpResponse.json(newOrder, { status: 201 });

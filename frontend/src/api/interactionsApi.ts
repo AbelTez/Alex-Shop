@@ -30,6 +30,8 @@ export interface BookingRecord {
   quotedPrice: number;
   currency: CurrencyCode;
   status: "confirmed" | "requested";
+  linkedOrderId?: string;
+  linkedListingId?: string;
   createdAt: string;
 }
 

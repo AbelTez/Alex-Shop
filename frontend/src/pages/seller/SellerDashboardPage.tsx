@@ -309,6 +309,13 @@ export default function SellerDashboardPage() {
             )}
 
             <Link
+              to="/seller/leads"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-indigo-950 transition hover:border-black"
+            >
+              Buyer Leads
+            </Link>
+
+            <Link
               to="/seller/listings/new"
               className="inline-flex items-center gap-1.5 rounded-xl bg-black px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-white hover:bg-gray-800"
             >

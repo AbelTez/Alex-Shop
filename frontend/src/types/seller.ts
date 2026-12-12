@@ -2,7 +2,7 @@ import type { BookingRecord, OfferRecord } from "../api/interactionsApi.ts";
 import type { OrderRecord } from "../api/ordersApi.ts";
 import type { ReviewRecord } from "../api/reviewsApi.ts";
 import type { EscrowStatus } from "./chat.ts";
-import type { CurrencyCode, Listing } from "./listing.ts";
+import type { CurrencyCode, Listing, ServiceBookingCartMeta } from "./listing.ts";
 import type {
   BoostPurchaseRecord,
   PayoutRequestRecord,
@@ -70,6 +70,8 @@ export interface VendorSubOrderItem {
   sellerId: string;
   sellerName: string;
   categoryId?: string;
+  itemType?: "product" | "service_booking";
+  serviceBooking?: ServiceBookingCartMeta;
 }
 
 export interface VendorSubOrder {

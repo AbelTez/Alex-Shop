@@ -6,11 +6,13 @@ import { useAuth } from "../../context/authContext";
 import { useCart } from "../../context/cartContext";
 import { useMarketplace } from "../../context/marketplaceContext";
 import { useOrders } from "../../context/orderContext";
+import { useProducts } from "../../context/productContext";
 import { useChatThreadByIdQuery } from "../../hooks/queries/useChatQueries";
+import { useBuyerRequestQuery } from "../../hooks/queries/useRequestsQueries";
 import {
-  useBuyerRequestQuery,
-  useRequestMutations,
-} from "../../hooks/queries/useRequestsQueries";
+  buildBundledServiceCartItem,
+  resolveCrossFlowBundles,
+} from "../../utils/bundleHelpers";
 import {
   ADDRESS_SUGGESTIONS,
   buildDiasporaShippingAddress,
@@ -79,17 +81,74 @@ function CheckoutForm({
     clearCart,
   } = useCart();
   const { placeOrder } = useOrders();
-  const { markQuotePaidMutation } = useRequestMutations();
+  const { publishedProducts } = useProducts();
   const { t } = useMarketplace();
   const hasTrackedBeginCheckout = useRef(false);
 
-  const activeItems = overrideItems || items;
-  const effectiveItemCount = overrideItems ? overrideItems.length : itemCount;
+  const offerPrimaryListing = useMemo(() => {
+    if (!agreedOfferContext?.listingId) return null;
+    return (
+      publishedProducts.find(
+        (item) => item._id === agreedOfferContext.listingId,
+      ) || null
+    );
+  }, [agreedOfferContext, publishedProducts]);
+
+  const inspectionOffering = useMemo(() => {
+    if (!offerPrimaryListing) return null;
+    return (
+      resolveCrossFlowBundles(offerPrimaryListing, publishedProducts).find(
+        (bundle) => bundle.bundleKind === "inspection",
+      ) || null
+    );
+  }, [offerPrimaryListing, publishedProducts]);
+
+  const [includeInspectionBundle, setIncludeInspectionBundle] = useState(false);
+  const [inspectionSlot, setInspectionSlot] = useState("");
+  const [inspectionArea, setInspectionArea] = useState("");
+
+  const effectiveInspectionSlot =
+    inspectionSlot ||
+    inspectionOffering?.serviceListing?.availabilitySlots?.[0] ||
+    "Tomorrow · 09:00 AM";
+  const effectiveInspectionArea =
+    inspectionArea ||
+    inspectionOffering?.serviceListing?.serviceArea?.[0] ||
+    "Kazanchis";
+
+  const activeItems = useMemo(() => {
+    const baseItems = overrideItems || items;
+    if (
+      !overrideItems ||
+      !includeInspectionBundle ||
+      !inspectionOffering ||
+      !offerPrimaryListing
+    ) {
+      return baseItems;
+    }
+    const serviceItem = buildBundledServiceCartItem({
+      primaryListing: offerPrimaryListing,
+      offering: inspectionOffering,
+      slot: effectiveInspectionSlot,
+      serviceArea: effectiveInspectionArea,
+    });
+    return [...baseItems, serviceItem];
+  }, [
+    overrideItems,
+    items,
+    includeInspectionBundle,
+    inspectionOffering,
+    offerPrimaryListing,
+    effectiveInspectionSlot,
+    effectiveInspectionArea,
+  ]);
+
+  const effectiveItemCount = overrideItems ? activeItems.length : itemCount;
   const effectiveHasUnavailable = overrideItems ? false : hasUnavailableItems;
   const effectiveFreeShipping = useMemo(() => {
     if (!overrideItems) return isFreeShipping;
-    return overrideItems.reduce((sum, i) => sum + i.price * i.quantity, 0) >= 100;
-  }, [overrideItems, isFreeShipping]);
+    return activeItems.reduce((sum, i) => sum + i.price * i.quantity, 0) >= 100;
+  }, [overrideItems, activeItems, isFreeShipping]);
 
   const savedAddresses = user?.addresses || [];
   const defaultAddress =
@@ -360,6 +419,8 @@ function CheckoutForm({
           sellerName: item.sellerName || "Rabbit Flagship",
           sellerSlug: item.sellerSlug,
           categoryId: item.categoryId,
+          itemType: item.itemType,
+          serviceBooking: item.serviceBooking,
         })),
         subtotal: summary.subtotal,
         discount: summary.discountAmount,
@@ -374,21 +435,6 @@ function CheckoutForm({
         ...createdOrder,
         appliedCoupon: overrideItems ? null : appliedCoupon,
       });
-      // Settle the quote only once the order exists. The API returns 409
-      // OFFER_ALREADY_PAID if this link is reused, so a double submit cannot
-      // bill the buyer twice.
-      if (acceptedQuoteContext) {
-        try {
-          await markQuotePaidMutation.mutateAsync({
-            quoteId: acceptedQuoteContext.quoteId,
-            orderId: createdOrder._id,
-          });
-        } catch (quoteErr) {
-          toast.error(
-            quoteErr?.message || "Order placed, but the quote could not be marked paid.",
-          );
-        }
-      }
       if (!agreedOfferContext && !acceptedQuoteContext) {
         clearCart();
       }
@@ -540,19 +586,107 @@ function CheckoutForm({
       {/* Left Form Column */}
       <div className="space-y-6 lg:col-span-7">
         {agreedOfferContext && (
-          <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 text-xs text-emerald-950">
-            <p className="font-bold uppercase tracking-wider text-emerald-800">
-              Escrow Offer Handoff · Negotiated Deal Locked
-            </p>
-            <p className="mt-1 text-sm font-bold text-slate-900">
-              Paying agreed price of $
-              {Number(agreedOfferContext.agreedPriceUsd).toLocaleString()} (from{" "}
-              {agreedOfferContext.sellerName})
-            </p>
-            <p className="mt-1 opacity-85">
-              Payment is held safely in Rabbit Escrow until you confirm delivery
-              or local inspection.
-            </p>
+          <div className="space-y-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-5 text-xs text-emerald-950">
+            <div>
+              <p className="font-bold uppercase tracking-wider text-emerald-800">
+                Escrow Offer Handoff · Negotiated Deal Locked
+              </p>
+              <p className="mt-1 text-sm font-bold text-slate-900">
+                Paying agreed price of $
+                {Number(agreedOfferContext.agreedPriceUsd).toLocaleString()} (from{" "}
+                {agreedOfferContext.sellerName})
+              </p>
+              <p className="mt-1 opacity-85">
+                Payment is held safely in Rabbit Escrow until you confirm delivery
+                or local inspection.
+              </p>
+            </div>
+
+            {inspectionOffering && (
+              <div className="rounded-xl border border-emerald-200 bg-white p-3.5 text-slate-900">
+                <label
+                  htmlFor="checkout-add-inspection"
+                  className="flex cursor-pointer items-start gap-2.5"
+                >
+                  <input
+                    id="checkout-add-inspection"
+                    type="checkbox"
+                    checked={includeInspectionBundle}
+                    onChange={(event) =>
+                      setIncludeInspectionBundle(event.target.checked)
+                    }
+                    className="mt-0.5 h-4 w-4 rounded border-gray-300 accent-emerald-800"
+                  />
+                  <span className="flex-1">
+                    <span className="block text-xs font-bold text-slate-900">
+                      Add {inspectionOffering.serviceListing.name} (+$
+                      {inspectionOffering.bundledServicePriceUsd.toFixed(2)} · Save{" "}
+                      {inspectionOffering.discountPercent}% · $0 shipping)
+                    </span>
+                    <span className="mt-0.5 block text-[11px] text-slate-600">
+                      Partner: {inspectionOffering.serviceListing.seller?.storeName}{" "}
+                      · Splits payment cleanly across vehicle seller and certified mechanic.
+                    </span>
+                  </span>
+                </label>
+
+                {includeInspectionBundle && (
+                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="checkout-inspection-area"
+                        className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-700"
+                      >
+                        Inspection Hub
+                      </label>
+                      <select
+                        id="checkout-inspection-area"
+                        value={effectiveInspectionArea}
+                        onChange={(event) =>
+                          setInspectionArea(event.target.value)
+                        }
+                        className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                      >
+                        {(
+                          inspectionOffering.serviceListing.serviceArea || [
+                            "Kazanchis",
+                          ]
+                        ).map((area) => (
+                          <option key={area} value={area}>
+                            {area}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="checkout-inspection-slot"
+                        className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-700"
+                      >
+                        Inspection Slot
+                      </label>
+                      <select
+                        id="checkout-inspection-slot"
+                        value={effectiveInspectionSlot}
+                        onChange={(event) =>
+                          setInspectionSlot(event.target.value)
+                        }
+                        className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                      >
+                        {(
+                          inspectionOffering.serviceListing
+                            .availabilitySlots || ["Tomorrow · 09:00 AM"]
+                        ).map((slot) => (
+                          <option key={slot} value={slot}>
+                            {slot}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -572,7 +706,7 @@ function CheckoutForm({
             </button>
             <button
               type="button"
-              disabled={isSubmitting || hasUnavailableItems}
+              disabled={isSubmitting || effectiveHasUnavailable}
               onClick={() => handleExpressCheckout("Apple Pay Express")}
               className="flex items-center justify-center gap-1.5 rounded-xl bg-black px-4 py-3 text-sm font-bold text-white transition hover:bg-gray-800 disabled:opacity-50"
             >
@@ -581,7 +715,7 @@ function CheckoutForm({
             </button>
             <button
               type="button"
-              disabled={isSubmitting || hasUnavailableItems}
+              disabled={isSubmitting || effectiveHasUnavailable}
               onClick={() => {
                 setPaymentMethod("paypal");
                 if (validateBaseCheckout()) {
@@ -1527,7 +1661,7 @@ function CheckoutForm({
         <CheckoutSummary
           summary={summary}
           country={effectiveCountry}
-          overrideItems={overrideItems}
+          overrideItems={overrideItems ? activeItems : null}
           diasporaOrder={diasporaOrder}
         />
       </div>
@@ -1656,7 +1790,7 @@ export default function Checkout() {
     const quoteRequest = quoteRequestQuery.data;
     const quote = quoteRequest?.quotes?.find((item) => item._id === quoteId);
 
-    if (!quoteRequest || !quote || quote.status === "declined") {
+    if (!quoteRequest || !quote || (quote.status !== "accepted" && quote.status !== "paid")) {
       return (
         <div className="mx-auto max-w-2xl px-6 py-20 text-center">
           <h2 className="text-2xl font-bold text-gray-900">

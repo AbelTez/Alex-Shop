@@ -97,7 +97,7 @@ const STORAGE_KEY_INVALIDATIONS: Readonly<
   [API_STORAGE_KEYS.OFFERS]: [["offers"], ["chat"]],
   [API_STORAGE_KEYS.CHAT_THREADS]: [["chat"], ["offers"], ["sellers"]],
   [API_STORAGE_KEYS.LISTING_REPORTS]: [["moderation"]],
-  [API_STORAGE_KEYS.BOOKINGS]: [["bookings"]],
+  [API_STORAGE_KEYS.BOOKINGS]: [["bookings"], ["sellers"]],
   [API_STORAGE_KEYS.RESTOCK_ALERTS]: [["restock-alert"]],
 };
 

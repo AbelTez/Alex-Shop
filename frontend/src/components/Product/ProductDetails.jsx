@@ -30,6 +30,7 @@ import {
   getVariants,
 } from "../../utils/listingHelpers";
 import ContactSellerPanel from "../Marketplace/ContactSellerPanel";
+import CrossFlowBundlePanel from "../Marketplace/CrossFlowBundlePanel";
 import ListingSpecsTable from "../Marketplace/ListingSpecsTable";
 import ListingTrustPanel from "../Marketplace/ListingTrustPanel";
 import ServiceBookingPanel from "../Marketplace/ServiceBookingPanel";
@@ -546,6 +547,15 @@ function ProductDetailsContent({
                   <HiOutlineScale className="h-4 w-4" />
                   {isComparing ? "In Comparison Tray" : "Compare with another item"}
                 </button>
+              )}
+
+              {!bookingFlow && (
+                <CrossFlowBundlePanel
+                  key={`bundles-${product._id}`}
+                  listing={product}
+                  activeVariant={activeVariant}
+                  primaryPriceUsd={price}
+                />
               )}
 
               {/* Schema-Driven Specs Table & Per-Type Trust Panel */}

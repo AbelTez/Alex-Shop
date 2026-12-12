@@ -2,6 +2,7 @@ import { HiOutlineCheckCircle, HiOutlinePrinter } from "react-icons/hi2";
 import { Link, useLocation, useParams } from "react-router-dom";
 import DiasporaRecipientCard from "../components/Marketplace/DiasporaRecipientCard";
 import { BuyerHandoffPassCard } from "../components/Marketplace/HandoffQrCode";
+import LinkedBookingsCard from "../components/Marketplace/LinkedBookingsCard";
 import { useAuth } from "../context/authContext";
 import { useMarketplace } from "../context/marketplaceContext";
 import { useOrderByIdQuery } from "../hooks/queries/useOrdersQueries";
@@ -222,6 +223,8 @@ export default function OrderConfirmationPage() {
             </div>
           </div>
         )}
+
+        <LinkedBookingsCard bookings={order.linkedBookings} headingLevel="h2" />
 
         {/* Items */}
         <div className="divide-y divide-gray-100 py-4">

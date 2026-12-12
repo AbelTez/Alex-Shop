@@ -4,6 +4,7 @@ import {
   CART_STORAGE_KEY,
   computeCartTotals,
   hydrateCartItems,
+  mergeBundledServiceItem,
   mergeCartItem,
 } from "../utils/cartHelpers";
 import { analytics } from "../utils/analytics";
@@ -112,6 +113,30 @@ export function CartProvider({ children }) {
       };
     },
     [items, publishedProducts, isCatalogLoaded, announce],
+  );
+
+  const addBundledServiceItem = useCallback(
+    (serviceCartItem) => {
+      if (!serviceCartItem?.serviceBooking) {
+        return { ok: false };
+      }
+
+      setCartState((prev) => {
+        const syncedPrev = hydrateCartItems(
+          prev.items,
+          publishedProducts,
+          isCatalogLoaded,
+        );
+        const merged = mergeBundledServiceItem(syncedPrev, serviceCartItem);
+        return { ...prev, items: merged.items };
+      });
+
+      announce(
+        `Added bundled service booking ${serviceCartItem.name} (${serviceCartItem.serviceBooking.slot} · ${serviceCartItem.serviceBooking.serviceArea}) to your cart.`,
+      );
+      return { ok: true };
+    },
+    [publishedProducts, isCatalogLoaded, announce],
   );
 
   const updateQuantity = useCallback(
@@ -231,6 +256,7 @@ export function CartProvider({ children }) {
       closeDrawer,
       toggleDrawer,
       addItem,
+      addBundledServiceItem,
       updateQuantity,
       removeItem,
       clearCart,
@@ -248,6 +274,7 @@ export function CartProvider({ children }) {
       closeDrawer,
       toggleDrawer,
       addItem,
+      addBundledServiceItem,
       updateQuantity,
       removeItem,
       clearCart,

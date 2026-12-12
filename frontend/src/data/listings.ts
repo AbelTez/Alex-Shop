@@ -101,6 +101,30 @@ const MASTER_PLUMB_SELLER: ListingSellerSummary = {
   phone: "+251-912-778899",
 };
 
+const INSPECT_PARTNER_SELLER: ListingSellerSummary = {
+  id: "seller-inspect-et",
+  name: "Hagos Tesfaye",
+  storeName: "Kazanchis Certified Mechanics",
+  slug: "kazanchis-certified-mechanics",
+  city: "Addis Ababa",
+  verified: true,
+  rating: 4.9,
+  responseTime: "Same-day inspector dispatch",
+  phone: "+251-911-889900",
+};
+
+const SETUP_PARTNER_SELLER: ListingSellerSummary = {
+  id: "seller-setup-et",
+  name: "Rahel Girma",
+  storeName: "Bole Express Setup Lab",
+  slug: "bole-express-setup-lab",
+  city: "Addis Ababa",
+  verified: true,
+  rating: 4.9,
+  responseTime: "Replies in ~20 min",
+  phone: "+251-911-776655",
+};
+
 const DEFAULT_FLAGSHIP_LOCATION = {
   country: "Ethiopia",
   city: "Addis Ababa",
@@ -1565,6 +1589,95 @@ const MULTI_VERTICAL_LISTINGS: Listing[] = [
     popularityScore: 82,
     createdAt: "2026-12-08T15:00:00.000Z",
     tags: ["drain", "plumber", "bole", "cleaning"],
+  } satisfies BookingListing,
+  {
+    _id: "lst-inspect-001",
+    slug: "certified-pre-purchase-vehicle-inspection",
+    name: "120-Point Certified Pre-Purchase Vehicle Inspection",
+    description:
+      "Independent ASE-certified mechanic meets at seller showroom or buyer home for ECU OBD-II scan, hybrid/EV battery SoH test, frame & paint thickness verification before escrow release.",
+    brand: "Kazanchis Mechanics",
+    categoryId: "services",
+    category: "Home & Local Services",
+    fulfillmentType: "booking",
+    sellerId: INSPECT_PARTNER_SELLER.id,
+    seller: INSPECT_PARTNER_SELLER,
+    location: { country: "Ethiopia", city: "Addis Ababa", subCity: "Kazanchis" },
+    currency: "USD",
+    price: 45,
+    originalPrice: null,
+    pricingModel: "fixed",
+    serviceArea: ["Kazanchis", "Bole", "Yeka", "Kirkos", "Adama", "Hawassa"],
+    availabilitySlots: [
+      "Tomorrow · 09:00 AM",
+      "Tomorrow · 02:00 PM",
+      "Sat · 10:30 AM",
+    ],
+    durationMinutes: 75,
+    images: [
+      {
+        url: "https://images.unsplash.com/photo-1619642751034-765dfdf7c58e?w=900&q=80",
+        altText: "Certified mechanic performing diagnostic vehicle inspection",
+      },
+    ],
+    attributes: {
+      yearsExperience: 11,
+      emergencyAvailable: true,
+      languages: ["Amharic", "English", "Afan Oromo"],
+    },
+    status: "published",
+    isNewArrival: true,
+    isBestSeller: true,
+    rating: 4.9,
+    numReviews: 64,
+    popularityScore: 96,
+    createdAt: "2026-12-10T10:00:00.000Z",
+    tags: ["inspection", "mechanic", "car", "escrow", "booking"],
+  } satisfies BookingListing,
+  {
+    _id: "lst-setup-001",
+    slug: "express-tech-calibration-and-protection",
+    name: "On-Site Tech Setup, Screen Shield & Solar Backup Prep",
+    description:
+      "Certified technician visits your Addis home or office for full iOS/Android data migration, tempered glass installation, eSIM setup, and surge-safe charging check.",
+    brand: "Bole Express Setup",
+    categoryId: "electrical",
+    category: "Electrical & Solar",
+    fulfillmentType: "booking",
+    sellerId: SETUP_PARTNER_SELLER.id,
+    seller: SETUP_PARTNER_SELLER,
+    location: { country: "Ethiopia", city: "Addis Ababa", subCity: "Bole" },
+    currency: "USD",
+    price: 20,
+    originalPrice: null,
+    pricingModel: "fixed",
+    serviceArea: ["Bole", "Kazanchis", "Yeka", "Kirkos", "Adama"],
+    availabilitySlots: [
+      "Same-Day · 04:00 PM",
+      "Tomorrow · 10:00 AM",
+      "Tomorrow · 03:00 PM",
+    ],
+    durationMinutes: 45,
+    images: [
+      {
+        url: "https://images.unsplash.com/photo-1581092160562-40aa08e78837?w=900&q=80",
+        altText: "Certified electronics technician calibrating a smartphone",
+      },
+    ],
+    attributes: {
+      yearsExperience: 7,
+      emergencyAvailable: true,
+      languages: ["Amharic", "English"],
+      specialty: ["Appliance Circuits", "Solar & Inverter"],
+    },
+    status: "published",
+    isNewArrival: true,
+    isBestSeller: false,
+    rating: 4.9,
+    numReviews: 53,
+    popularityScore: 91,
+    createdAt: "2026-12-10T11:00:00.000Z",
+    tags: ["setup", "installation", "smartphone", "electrical", "booking"],
   } satisfies BookingListing,
 ];
 

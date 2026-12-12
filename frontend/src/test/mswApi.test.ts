@@ -15,7 +15,7 @@ describe("MSW REST API transport", () => {
     const allRes = await getListings({ collection: "all", limit: 12, page: 1 });
     expect(allRes.total).toBe(SEED_LISTINGS.length);
     expect(allRes.items).toHaveLength(12);
-    expect(allRes.totalPages).toBe(2);
+    expect(allRes.totalPages).toBe(Math.ceil(SEED_LISTINGS.length / 12));
 
     const womenRes = await getListings({ collection: "women" });
     expect(womenRes.total).toBe(9);

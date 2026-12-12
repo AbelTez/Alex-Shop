@@ -117,6 +117,18 @@ export interface BookingListing extends BaseListing {
 
 export type Listing = BuyNowListing | ContactSellerListing | BookingListing;
 
+export type CrossFlowBundleKind = "buy_and_book" | "inspection";
+
+export interface ServiceBookingCartMeta {
+  serviceListingId: string;
+  slot: string;
+  serviceArea: string;
+  linkedListingId?: string;
+  linkedListingName?: string;
+  bundleKind: CrossFlowBundleKind;
+  bundleDiscountPercent?: number;
+}
+
 /** Transitional aliases while existing storefront UI migrates from Product -> Listing terminology. */
 export type Product = Listing;
 export type ProductVariant = ListingVariant;

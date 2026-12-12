@@ -55,12 +55,25 @@ export default function CartContents() {
                   )}
 
                   <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-gray-500">
-                    <span className="rounded-full bg-gray-100 px-2 py-0.5">
-                      Size: {product.size}
-                    </span>
-                    <span className="rounded-full bg-gray-100 px-2 py-0.5">
-                      Color: {product.color}
-                    </span>
+                    {product.itemType === "service_booking" && product.serviceBooking ? (
+                      <>
+                        <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-950">
+                          {product.serviceBooking.slot}
+                        </span>
+                        <span className="rounded-full bg-gray-100 px-2 py-0.5">
+                          Area: {product.serviceBooking.serviceArea}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="rounded-full bg-gray-100 px-2 py-0.5">
+                          Size: {product.size}
+                        </span>
+                        <span className="rounded-full bg-gray-100 px-2 py-0.5">
+                          Color: {product.color}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -73,44 +86,51 @@ export default function CartContents() {
                   </div>
                 ) : (
                   <>
-                    {/* Quantity */}
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <div className="flex items-center overflow-hidden rounded-lg border border-gray-300">
-                        <button
-                          type="button"
-                          aria-label={`Decrease quantity of ${product.name}`}
-                          disabled={product.quantity <= 1}
-                          onClick={() =>
-                            updateQuantity(product.sku, product.quantity - 1)
-                          }
-                          className="px-2.5 py-1 text-base text-gray-600 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          -
-                        </button>
-
-                        <span className="px-3 text-sm font-medium">
-                          {product.quantity}
+                    {product.itemType === "service_booking" ? (
+                      <div className="pt-1">
+                        <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-900">
+                          Scheduled Service Slot (1× · $0 shipping)
                         </span>
-
-                        <button
-                          type="button"
-                          aria-label={`Increase quantity of ${product.name}`}
-                          disabled={atMaxStock}
-                          onClick={() =>
-                            updateQuantity(product.sku, product.quantity + 1)
-                          }
-                          className="px-2.5 py-1 text-base text-gray-600 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          +
-                        </button>
                       </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <div className="flex items-center overflow-hidden rounded-lg border border-gray-300">
+                          <button
+                            type="button"
+                            aria-label={`Decrease quantity of ${product.name}`}
+                            disabled={product.quantity <= 1}
+                            onClick={() =>
+                              updateQuantity(product.sku, product.quantity - 1)
+                            }
+                            className="px-2.5 py-1 text-base text-gray-600 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            -
+                          </button>
 
-                      {atMaxStock && (
-                        <span className="text-[11px] font-medium text-amber-600">
-                          Max stock
-                        </span>
-                      )}
-                    </div>
+                          <span className="px-3 text-sm font-medium">
+                            {product.quantity}
+                          </span>
+
+                          <button
+                            type="button"
+                            aria-label={`Increase quantity of ${product.name}`}
+                            disabled={atMaxStock}
+                            onClick={() =>
+                              updateQuantity(product.sku, product.quantity + 1)
+                            }
+                            className="px-2.5 py-1 text-base text-gray-600 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            +
+                          </button>
+                        </div>
+
+                        {atMaxStock && (
+                          <span className="text-[11px] font-medium text-amber-600">
+                            Max stock
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     <p className="text-sm font-semibold text-gray-700">
                       ${product.price.toFixed(2)} each

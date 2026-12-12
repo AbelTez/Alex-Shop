@@ -96,7 +96,9 @@ export default function CheckoutSummary({
                   </p>
                 )}
                 <p className="mt-0.5 text-xs text-gray-500">
-                  {product.color} · Size {product.size}
+                  {product.itemType === "service_booking" && product.serviceBooking
+                    ? `Booking: ${product.serviceBooking.slot} · ${product.serviceBooking.serviceArea}`
+                    : `${product.color} · Size ${product.size}`}
                 </p>
                 {product.isUnavailable ? (
                   <div className="mt-1 space-y-1">
