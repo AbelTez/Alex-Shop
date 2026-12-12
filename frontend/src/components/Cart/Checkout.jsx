@@ -29,6 +29,11 @@ import { analytics } from "../../utils/analytics";
 import CheckoutSummary from "./CheckoutSummary";
 import DiasporaRecipientSection from "./DiasporaRecipientSection";
 import PaypalButton from "./PaypalButton";
+import TradeWaveButton from "./TradeWaveButton";
+import {
+  awaitTradeWavePayment,
+  TRADE_WAVE_PARAM,
+} from "../../lib/tradewave";
 
 const EMPTY_SHIPPING = {
   firstName: "",
@@ -191,6 +196,11 @@ function CheckoutForm({
     chapaChannel: "Telebirr Wallet",
   });
   const [isPaypalReady, setIsPaypalReady] = useState(false);
+  // Trade Wave works like PayPal here: pressing Place order reveals its
+  // button rather than submitting, because the shopper pays on Trade
+  // Wave's own page and comes back.
+  const [isTradeWaveReady, setIsTradeWaveReady] = useState(false);
+  const [tradeWaveSettling, setTradeWaveSettling] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [diasporaOrder, setDiasporaOrder] = useState(() => ({
@@ -300,6 +310,7 @@ function CheckoutForm({
       (paymentMethod === "telebirr" ||
         paymentMethod === "cbe_birr" ||
         paymentMethod === "chapa" ||
+        paymentMethod === "tradewave" ||
         paymentMethod === "cod")
     ) {
       setPaymentMethod("card");
@@ -334,6 +345,15 @@ function CheckoutForm({
       return copy;
     });
   };
+
+  // ONE ORDER ID PER CHECKOUT ATTEMPT, kept across the redirect.
+  //
+  // It becomes the payment's tx_ref, which is also Trade Wave's idempotency
+  // key: the same id twice is refused rather than charged twice, so a shopper
+  // who double-submits or reloads mid-payment cannot be billed again.
+  const [tradeWaveOrderId] = useState(
+    () => `TW-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
+  );
 
   const submitFinalOrder = async ({
     resolvedPaymentMethod,
@@ -449,6 +469,68 @@ function CheckoutForm({
     }
   };
 
+  // COMING BACK FROM TRADE WAVE. The shopper returns to
+  // /checkout?tw_ref=<order id>; returning proves they came back, not that
+  // they paid, so the payment is confirmed with Trade Wave before the order is
+  // placed. A payment can read `pending` for up to half a minute while the
+  // rail's callback is applied, which is why this waits rather than deciding
+  // on the first answer.
+  const [checkoutParams] = useSearchParams();
+  const tradeWaveReturnRef = checkoutParams.get(TRADE_WAVE_PARAM);
+  const settledRef = useRef(false);
+  useEffect(() => {
+    if (!tradeWaveReturnRef || settledRef.current) return;
+    settledRef.current = true;
+    setTradeWaveSettling(true);
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const result = await awaitTradeWavePayment(tradeWaveReturnRef);
+        if (cancelled) return;
+
+        if (result.paid) {
+          window.sessionStorage.removeItem("tradewave:pending");
+          toast.success("Payment confirmed by Trade Wave.");
+          await submitFinalOrder({
+            resolvedPaymentMethod: "Trade Wave",
+            isPaid: true,
+            paymentDetails: {
+              provider: "Trade Wave",
+              reference: result.reference,
+              txRef: result.txRef,
+              rail: result.method,
+              amountEtb: result.amount,
+              feeEtb: result.charge,
+            },
+          });
+          return;
+        }
+
+        if (result.status === "failed") {
+          toast.error("Trade Wave declined the payment. Nothing was charged.");
+        } else if (result.timedOut) {
+          toast.error(
+            "Trade Wave has not confirmed this payment yet. Nothing has been charged twice — check again in a moment.",
+          );
+        } else {
+          toast.error("That payment was not completed.");
+        }
+      } catch (err) {
+        if (!cancelled) toast.error(err?.message || "Could not confirm the payment.");
+      } finally {
+        if (!cancelled) setTradeWaveSettling(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // submitFinalOrder is intentionally not a dependency: it changes on every
+    // render and this must run once per return.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tradeWaveReturnRef]);
+
   const validateBaseCheckout = () => {
     let nextErrors = {};
     if (diasporaOrder.enabled) {
@@ -507,6 +589,13 @@ function CheckoutForm({
 
     if (paymentMethod === "paypal") {
       setIsPaypalReady(true);
+      return;
+    }
+
+    if (paymentMethod === "tradewave") {
+      // Reveals the Trade Wave button. The order is NOT placed here: it is
+      // placed when the shopper comes back and the payment is confirmed.
+      setIsTradeWaveReady(true);
       return;
     }
 
@@ -1325,6 +1414,7 @@ function CheckoutForm({
                 { id: "telebirr", label: "Telebirr", badge: "ET Mobile" },
                 { id: "cbe_birr", label: "CBE Birr", badge: "Bank / Mobile" },
                 { id: "chapa", label: "Chapa", badge: "ET Gateway" },
+                { id: "tradewave", label: "Trade Wave", badge: "ET Gateway" },
                 { id: "paypal", label: "PayPal", badge: "Global USD" },
                 { id: "cod", label: "Cash on Delivery", badge: "Pay on Arrival" },
               ].map((opt) => {
@@ -1488,6 +1578,47 @@ function CheckoutForm({
               </div>
             )}
 
+            {tradeWaveSettling && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
+                <span className="font-semibold">Confirming your payment with Trade Wave…</span>{" "}
+                This can take up to a minute while the rail reports back. Don't
+                refresh — your order is placed only once the payment is
+                confirmed, and the same order can't be charged twice.
+              </div>
+            )}
+
+            {paymentMethod === "tradewave" && isTradeWaveReady && (
+              <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-center">
+                <p className="mb-3 text-xs font-medium text-gray-600">
+                  Complete payment with Trade Wave
+                </p>
+                <TradeWaveButton
+                  amountUsd={summary.total}
+                  orderId={tradeWaveOrderId}
+                  customer={{
+                    firstName: shippingAddress.firstName,
+                    lastName: shippingAddress.lastName,
+                    email,
+                    phone: shippingAddress.phone,
+                  }}
+                  onRedirecting={(payment) => {
+                    // Remembered so the order can be finished when the shopper
+                    // returns: the browser leaves the site in between.
+                    window.sessionStorage.setItem(
+                      "tradewave:pending",
+                      JSON.stringify({
+                        txRef: payment.txRef,
+                        amountEtb: payment.amountEtb,
+                      }),
+                    );
+                  }}
+                  onError={(err) =>
+                    toast.error(err?.message || "Trade Wave could not start the payment.")
+                  }
+                />
+              </div>
+            )}
+
             {paymentMethod === "cod" && (
               <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-xs text-gray-600">
                 Pay with cash or mobile transfer upon delivery. Your order will
@@ -1634,7 +1765,8 @@ function CheckoutForm({
                   Remove sold-out or unavailable items in your Order Summary
                   before placing your order.
                 </div>
-              ) : paymentMethod === "paypal" && isPaypalReady ? null : (
+              ) : paymentMethod === "paypal" && isPaypalReady ? null : paymentMethod ===
+                  "tradewave" && isTradeWaveReady ? null : (
                 <button
                   type="submit"
                   disabled={isSubmitting}

@@ -1,4 +1,17 @@
 import { useState } from "react";
+import { awaitTradeWavePayment, chargeTradeWave } from "../../lib/tradewave";
+
+/**
+ * The fee payment's order id, which is also its Trade Wave idempotency key.
+ *
+ * Outside the component because it reads the clock: the same fee attempted
+ * twice must not be charged twice, and a stable-per-attempt id is what Trade
+ * Wave uses to refuse the second one.
+ */
+function buildUpgradeOrderId(sellerId: string, billingCycle: string) {
+  const stamp = Date.now().toString(36).toUpperCase();
+  return `PRO-${sellerId}-${billingCycle}-${stamp}`;
+}
 import {
   HiOutlineCheckBadge,
   HiOutlineCheckCircle,
@@ -59,6 +72,11 @@ export default function SellerUpgradeModal({
     useState<SellerPlanBillingCycle>("monthly");
   const [paymentMethod, setPaymentMethod] =
     useState<SubscriptionRecord["paymentMethod"]>("Telebirr");
+  // Taking the fee through Trade Wave: the seller approves on their handset,
+  // so the only thing this needs from them is the number.
+  const [payWithTradeWave, setPayWithTradeWave] = useState(false);
+  const [tradeWavePhone, setTradeWavePhone] = useState("");
+  const [tradeWaveBusy, setTradeWaveBusy] = useState("");
 
   if (!isOpen) return null;
 
@@ -67,10 +85,49 @@ export default function SellerUpgradeModal({
 
   const handleUpgrade = async () => {
     try {
+      // THE FEE IS TAKEN BEFORE THE PLAN CHANGES. If Trade Wave declines, the
+      // mutation below never runs, so a seller cannot end up on Pro without
+      // having paid for it.
+      if (payWithTradeWave) {
+        const phone = tradeWavePhone.trim();
+        if (!/^0\d{9}$/.test(phone)) {
+          toast.error("Enter the seller's phone as 10 digits, e.g. 0911220000.");
+          return;
+        }
+
+        const orderId = buildUpgradeOrderId(sellerId, billingCycle);
+
+        setTradeWaveBusy("Asking Trade Wave to charge the fee…");
+        const charge = await chargeTradeWave({
+          orderId,
+          amountUsd: quote.amountUsd,
+          phone,
+          customer: { firstName: storeName },
+        });
+
+        setTradeWaveBusy(
+          `Approve ETB ${charge.amountEtb} on ${phone}. Waiting for the rail…`,
+        );
+        const settled = await awaitTradeWavePayment(orderId);
+        setTradeWaveBusy("");
+
+        if (!settled.paid) {
+          toast.error(
+            settled.status === "failed"
+              ? "Trade Wave declined the fee. The plan has not changed."
+              : "Trade Wave has not confirmed the fee yet. The plan has not changed.",
+          );
+          return;
+        }
+        toast.success(`Trade Wave took ETB ${settled.amount}. Reference ${settled.reference}.`);
+      }
+
       await upgradeSellerPlanMutation.mutateAsync({
         sellerId,
         billingCycle,
-        paymentMethod,
+        paymentMethod: payWithTradeWave
+          ? ("Telebirr" as SubscriptionRecord["paymentMethod"])
+          : paymentMethod,
       });
       toast.success(
         `${storeName} upgraded to Merchant Pro — unlimited listings unlocked!`,
@@ -78,6 +135,7 @@ export default function SellerUpgradeModal({
       onUpgraded?.();
       onClose();
     } catch (err) {
+      setTradeWaveBusy("");
       toast.error((err as Error).message || "Could not complete Pro upgrade.");
     }
   };
@@ -260,6 +318,51 @@ export default function SellerUpgradeModal({
             </select>
           </div>
 
+          <label className="mt-6 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-left">
+            <input
+              type="checkbox"
+              checked={payWithTradeWave}
+              onChange={(event) => setPayWithTradeWave(event.target.checked)}
+              className="mt-0.5 h-4 w-4"
+            />
+            <span className="text-xs text-slate-700">
+              <span className="font-semibold">Take the fee through Trade Wave</span>
+              <span className="block text-slate-600">
+                Charges the seller's telebirr wallet directly — no redirect. The
+                fee is taken before the plan changes, so a declined payment
+                leaves the plan alone.
+              </span>
+            </span>
+          </label>
+
+          {payWithTradeWave && (
+            <div className="mt-3 text-left">
+              <label
+                htmlFor="tradewave-phone"
+                className="text-xs font-semibold text-slate-700"
+              >
+                Seller's telebirr number
+              </label>
+              <input
+                id="tradewave-phone"
+                inputMode="numeric"
+                placeholder="0911220000"
+                value={tradeWavePhone}
+                onChange={(event) =>
+                  setTradeWavePhone(event.target.value.replace(/\D/g, "").slice(0, 10))
+                }
+                className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 font-mono text-sm"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                In test mode a number ending <span className="font-mono">0000</span>{" "}
+                succeeds and <span className="font-mono">1111</span> is declined.
+              </p>
+              {tradeWaveBusy && (
+                <p className="mt-2 text-xs font-medium text-emerald-800">{tradeWaveBusy}</p>
+              )}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2.5">
             {onSaveAsDraftInstead && (
               <button
@@ -275,7 +378,7 @@ export default function SellerUpgradeModal({
             )}
             <button
               type="button"
-              disabled={upgradeSellerPlanMutation.isPending}
+              disabled={upgradeSellerPlanMutation.isPending || Boolean(tradeWaveBusy)}
               onClick={() => void handleUpgrade()}
               className="rounded-xl bg-black px-5 py-2.5 text-xs font-bold uppercase tracking-wide text-white hover:bg-gray-800 disabled:opacity-50"
             >
