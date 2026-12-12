@@ -7,6 +7,7 @@ import { marketingHandlers } from "./marketingHandlers.ts";
 import { moderationHandlers } from "./moderationHandlers.ts";
 import { monetizationHandlers } from "./monetizationHandlers.ts";
 import { ordersHandlers } from "./ordersHandlers.ts";
+import { requestsHandlers } from "./requestsHandlers.ts";
 import { reviewsHandlers } from "./reviewsHandlers.ts";
 import { sellersHandlers } from "./sellersHandlers.ts";
 
@@ -22,4 +23,5 @@ export const handlers = [
   ...couponsHandlers,
   ...reviewsHandlers,
   ...marketingHandlers,
+  ...requestsHandlers,
 ];

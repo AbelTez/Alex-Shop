@@ -26,6 +26,8 @@ export const API_STORAGE_KEYS = {
   BOOKINGS: "rabbit_api_bookings_v1",
   NEWSLETTER: "rabbit_api_newsletter_v1",
   CONTACT_MESSAGES: "rabbit_api_contact_messages_v1",
+  BUYER_REQUESTS: "rabbit_api_buyer_requests_v1",
+  SELLER_QUOTES: "rabbit_api_seller_quotes_v1",
 } as const;
 
 export const STORAGE_SYNC_EVENT = "rabbit:api-storage-updated";

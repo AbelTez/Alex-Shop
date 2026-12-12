@@ -46,6 +46,12 @@ export const queryKeys = {
     queue: ["moderation", "queue"] as const,
     reports: ["moderation", "reports"] as const,
   },
+  requests: {
+    all: ["requests"] as const,
+    list: (params: Record<string, unknown>) =>
+      ["requests", "list", params] as const,
+    detail: (requestId: string) => ["requests", "detail", requestId] as const,
+  },
   chat: {
     all: ["chat"] as const,
     threads: ["chat", "threads"] as const,

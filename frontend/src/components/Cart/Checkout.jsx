@@ -8,6 +8,10 @@ import { useMarketplace } from "../../context/marketplaceContext";
 import { useOrders } from "../../context/orderContext";
 import { useChatThreadByIdQuery } from "../../hooks/queries/useChatQueries";
 import {
+  useBuyerRequestQuery,
+  useRequestMutations,
+} from "../../hooks/queries/useRequestsQueries";
+import {
   ADDRESS_SUGGESTIONS,
   buildDiasporaShippingAddress,
   calculateCheckoutShipping,
@@ -18,6 +22,7 @@ import {
   validateEthiopianMobilePayment,
 } from "../../utils/checkoutHelpers";
 import { formatEthiopianPhone } from "../../utils/ethiopianDate";
+import { buildQuoteCheckoutLine } from "../../utils/requestHelpers";
 import { analytics } from "../../utils/analytics";
 import CheckoutSummary from "./CheckoutSummary";
 import DiasporaRecipientSection from "./DiasporaRecipientSection";
@@ -60,6 +65,7 @@ function CheckoutForm({
   isAuthenticated,
   saveAddress,
   agreedOfferContext = null,
+  acceptedQuoteContext = null,
   overrideItems = null,
 }) {
   const navigate = useNavigate();
@@ -73,6 +79,7 @@ function CheckoutForm({
     clearCart,
   } = useCart();
   const { placeOrder } = useOrders();
+  const { markQuotePaidMutation } = useRequestMutations();
   const { t } = useMarketplace();
   const hasTrackedBeginCheckout = useRef(false);
 
@@ -339,6 +346,7 @@ function CheckoutForm({
         appliedCouponCode:
           !overrideItems && summary.couponEligible ? appliedCoupon?.code : null,
         acceptedOffer: agreedOfferContext || undefined,
+        acceptedQuote: acceptedQuoteContext || undefined,
         orderItems: billableItems.map((item) => ({
           productId: item.productId,
           sku: item.sku,
@@ -366,7 +374,22 @@ function CheckoutForm({
         ...createdOrder,
         appliedCoupon: overrideItems ? null : appliedCoupon,
       });
-      if (!agreedOfferContext) {
+      // Settle the quote only once the order exists. The API returns 409
+      // OFFER_ALREADY_PAID if this link is reused, so a double submit cannot
+      // bill the buyer twice.
+      if (acceptedQuoteContext) {
+        try {
+          await markQuotePaidMutation.mutateAsync({
+            quoteId: acceptedQuoteContext.quoteId,
+            orderId: createdOrder._id,
+          });
+        } catch (quoteErr) {
+          toast.error(
+            quoteErr?.message || "Order placed, but the quote could not be marked paid.",
+          );
+        }
+      }
+      if (!agreedOfferContext && !acceptedQuoteContext) {
         clearCart();
       }
       toast.success(`Order #${createdOrder._id} placed!`);
@@ -1520,6 +1543,13 @@ export default function Checkout() {
   const offerId = searchParams.get("offerId") || "";
   const offerThreadQuery = useChatThreadByIdQuery(offerThreadId || undefined);
 
+  const requestId = searchParams.get("requestId") || "";
+  const quoteId = searchParams.get("quoteId") || "";
+  const isAcceptedQuoteFlow = Boolean(requestId && quoteId);
+  const quoteRequestQuery = useBuyerRequestQuery(
+    isAcceptedQuoteFlow ? requestId : undefined,
+  );
+
   const isAgreedOfferFlow = Boolean(offerThreadId && offerId);
 
   if (isAgreedOfferFlow && offerThreadQuery.isPending) {
@@ -1607,6 +1637,89 @@ export default function Checkout() {
           listingId: offerThread.listingId,
           agreedPriceUsd: negotiatedPrice,
           sellerName: offerThread.sellerName,
+        }}
+      />
+    );
+  }
+
+  // Reverse-marketplace path: an accepted seller quote is paid through the same
+  // managed checkout as an agreed chat offer.
+  if (isAcceptedQuoteFlow) {
+    if (quoteRequestQuery.isPending) {
+      return (
+        <div className="mx-auto max-w-4xl px-6 py-20 text-center text-sm text-gray-500">
+          Loading your accepted quote…
+        </div>
+      );
+    }
+
+    const quoteRequest = quoteRequestQuery.data;
+    const quote = quoteRequest?.quotes?.find((item) => item._id === quoteId);
+
+    if (!quoteRequest || !quote || quote.status === "declined") {
+      return (
+        <div className="mx-auto max-w-2xl px-6 py-20 text-center">
+          <h2 className="text-2xl font-bold text-gray-900">
+            Quote not ready for checkout
+          </h2>
+          <p className="mt-2 text-sm text-gray-500">
+            Accept a seller quote on your request before paying it.
+          </p>
+          <Link
+            to="/requests"
+            className="mt-6 inline-block rounded-full bg-black px-6 py-2.5 text-sm font-semibold text-white"
+          >
+            Back to My Requests
+          </Link>
+        </div>
+      );
+    }
+
+    if (quote.status === "paid") {
+      return (
+        <div className="mx-auto max-w-2xl px-6 py-20 text-center">
+          <h2 className="text-2xl font-bold text-gray-900">
+            This quote is already paid
+          </h2>
+          <p className="mt-2 text-sm text-gray-500">
+            {quote.orderId
+              ? `Escrow Order #${quote.orderId} is already active for this quote.`
+              : "It has already been settled."}
+          </p>
+          <div className="mt-6 flex justify-center gap-3">
+            {quote.orderId && (
+              <Link
+                to={`/order/${quote.orderId}`}
+                className="rounded-full bg-black px-6 py-2.5 text-sm font-semibold text-white"
+              >
+                View Escrow Order
+              </Link>
+            )}
+            <Link
+              to="/requests"
+              className="rounded-full border border-gray-300 px-6 py-2.5 text-sm font-semibold text-gray-800"
+            >
+              Back to My Requests
+            </Link>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <CheckoutForm
+        key={`quote-${quoteId}-${user?._id || "guest"}`}
+        user={user}
+        isAuthenticated={isAuthenticated}
+        saveAddress={saveAddress}
+        overrideItems={[buildQuoteCheckoutLine(quoteRequest, quote)]}
+        acceptedQuoteContext={{
+          requestId: quoteRequest._id,
+          quoteId: quote._id,
+          requestTitle: quoteRequest.title,
+          agreedPriceUsd: quote.priceUsd,
+          sellerId: quote.sellerId,
+          sellerName: quote.sellerName,
         }}
       />
     );
