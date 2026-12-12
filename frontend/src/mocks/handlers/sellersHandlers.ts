@@ -4,7 +4,8 @@ import type { BookingRecord, OfferRecord } from "../../api/interactionsApi.ts";
 import { getLocationOption } from "../../data/locations.ts";
 import { getCommissionRateForCategory } from "../../data/sellers.ts";
 import { FREE_PLAN_ACTIVE_LIMIT, isBoostCurrentlyActive } from "../../data/monetization.ts";
-import type { Listing } from "../../types/listing.ts";
+import type { EscrowStatus } from "../../types/chat.ts";
+import type { CurrencyCode, Listing } from "../../types/listing.ts";
 import type {
   SellerAccountType,
   SellerPayoutMethod,
@@ -57,7 +58,33 @@ function ensureSellerSubOrder(order: OrderRecord, sellerId: string): Array<Vendo
   parentOrderId: string;
   customerEmail: string;
   createdAt: string;
+  parentEscrowStatus?: EscrowStatus;
+  parentEscrowHeldAmount?: number;
+  handoffVerifiedAt?: string;
+  diasporaRecipient?: {
+    recipientName: string;
+    recipientPhone: string;
+    recipientRelationship?: string;
+    recipientCity: string;
+    recipientSubCity?: string;
+    recipientLandmark?: string;
+    payerName?: string;
+    settlementCurrency: CurrencyCode;
+  };
 }> {
+  const diasporaRecipient = order.diasporaOrder?.enabled
+    ? {
+        recipientName: order.diasporaOrder.recipientName,
+        recipientPhone: order.diasporaOrder.recipientPhone,
+        recipientRelationship: order.diasporaOrder.recipientRelationship,
+        recipientCity: order.diasporaOrder.recipientCity,
+        recipientSubCity: order.diasporaOrder.recipientSubCity,
+        recipientLandmark: order.diasporaOrder.recipientLandmark,
+        payerName: order.diasporaOrder.payerName,
+        settlementCurrency: order.diasporaOrder.settlementCurrency || "USD",
+      }
+    : undefined;
+
   if (Array.isArray(order.subOrders) && order.subOrders.length > 0) {
     return order.subOrders
       .filter((sub) => sub.sellerId === sellerId)
@@ -66,6 +93,10 @@ function ensureSellerSubOrder(order: OrderRecord, sellerId: string): Array<Vendo
         parentOrderId: order._id,
         customerEmail: order.customerEmail,
         createdAt: order.createdAt,
+        parentEscrowStatus: order.escrow?.status,
+        parentEscrowHeldAmount: order.escrow?.heldAmount,
+        handoffVerifiedAt: order.escrow?.handoffVerifiedAt,
+        ...(diasporaRecipient ? { diasporaRecipient } : {}),
       }));
   }
 
@@ -109,6 +140,10 @@ function ensureSellerSubOrder(order: OrderRecord, sellerId: string): Array<Vendo
       parentOrderId: order._id,
       customerEmail: order.customerEmail,
       createdAt: order.createdAt,
+      parentEscrowStatus: order.escrow?.status,
+      parentEscrowHeldAmount: order.escrow?.heldAmount,
+      handoffVerifiedAt: order.escrow?.handoffVerifiedAt,
+      ...(diasporaRecipient ? { diasporaRecipient } : {}),
     },
   ];
 }

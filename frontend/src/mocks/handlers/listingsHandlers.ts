@@ -11,6 +11,10 @@ import {
   type Listing,
 } from "../../types/listing.ts";
 import {
+  matchesCatalogListingFilters,
+  type CatalogFilterParams,
+} from "../../utils/catalogFilterHelpers.ts";
+import {
   getListingColors,
   getListingGender,
   getListingMaterial,
@@ -46,20 +50,7 @@ interface InventoryLogEntry {
   reason: string;
 }
 
-interface QueryFilterParams {
-  category: string;
-  fulfillmentType: string;
-  location: string;
-  gender: string;
-  color: string;
-  size: string;
-  material: string;
-  brand: string;
-  minPrice: number;
-  maxPrice: number;
-  searchNormalized: string;
-  attributeFilters: Record<string, string>;
-}
+type QueryFilterParams = CatalogFilterParams;
 
 function loadListings(): Listing[] {
   return attachActiveBoostsToListings(loadInitialListingsWithDrafts());
@@ -82,131 +73,7 @@ function appendInventoryLog(entry: Omit<InventoryLogEntry, "id" | "timestamp">):
   writeMockStore(API_STORAGE_KEYS.INVENTORY_LOGS, nextLogs);
 }
 
-function matchesMultiFilter(
-  value: unknown,
-  filterParam: string | string[],
-  matcher?: (candidate: string, entry: string) => boolean,
-): boolean {
-  if (!filterParam) return true;
-  const accepted = Array.isArray(filterParam)
-    ? filterParam
-    : String(filterParam)
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean);
-  if (accepted.length === 0) return true;
-
-  const valueArray = Array.isArray(value) ? value.map(String) : [String(value ?? "")];
-  return accepted.some((entry) =>
-    valueArray.some((val) =>
-      matcher
-        ? matcher(val, entry)
-        : entry.toLowerCase() === val.toLowerCase(),
-    ),
-  );
-}
-
-function matchesListingFilters(
-  listing: Listing,
-  filters: QueryFilterParams,
-  excludeDimension = "",
-): boolean {
-  if (
-    excludeDimension !== "fulfillmentType" &&
-    !matchesMultiFilter(listing.fulfillmentType, filters.fulfillmentType)
-  ) {
-    return false;
-  }
-  if (
-    excludeDimension !== "location" &&
-    filters.location &&
-    filters.location !== "all" &&
-    !matchesListingLocation(
-      listing.location,
-      filters.location,
-      isBookingListing(listing) ? listing.serviceArea : [],
-    )
-  ) {
-    return false;
-  }
-  if (
-    excludeDimension !== "category" &&
-    !matchesMultiFilter(listing.category, filters.category)
-  ) {
-    return false;
-  }
-  if (
-    excludeDimension !== "gender" &&
-    !matchesMultiFilter(getListingGender(listing), filters.gender, matchesGender)
-  ) {
-    return false;
-  }
-  if (
-    excludeDimension !== "material" &&
-    !matchesMultiFilter(getListingMaterial(listing), filters.material)
-  ) {
-    return false;
-  }
-  if (
-    excludeDimension !== "brand" &&
-    !matchesMultiFilter(listing.brand || "", filters.brand)
-  ) {
-    return false;
-  }
-
-  if (excludeDimension !== "color" && filters.color) {
-    const hasColor = getListingColors(listing).some((c) =>
-      matchesMultiFilter(c.color, filters.color),
-    );
-    if (!hasColor) return false;
-  }
-
-  if (excludeDimension !== "size" && filters.size) {
-    const hasSize = getListingSizes(listing).some((s) =>
-      matchesMultiFilter(s.size, filters.size),
-    );
-    if (!hasSize) return false;
-  }
-
-  for (const [attrKey, attrFilter] of Object.entries(filters.attributeFilters)) {
-    if (excludeDimension === `attr:${attrKey}`) continue;
-    const rawVal = listing.attributes?.[attrKey];
-    if (!matchesMultiFilter(rawVal, attrFilter)) {
-      return false;
-    }
-  }
-
-  const { minPrice: itemMin, maxPrice: itemMax } = getListingPriceRange(listing);
-  if (itemMax < Number(filters.minPrice || 0)) return false;
-  if (
-    Number.isFinite(Number(filters.maxPrice)) &&
-    itemMin > Number(filters.maxPrice)
-  ) {
-    return false;
-  }
-
-  if (filters.searchNormalized) {
-    const attrStrings = Object.values(listing.attributes || {}).flatMap((v) =>
-      Array.isArray(v) ? v.map(String) : [String(v)],
-    );
-    const haystack = [
-      listing.name,
-      listing.description,
-      listing.brand,
-      listing.category,
-      getListingGender(listing),
-      listing.location?.city,
-      listing.location?.subCity,
-      ...(listing.tags || []),
-      ...attrStrings,
-    ]
-      .join(" ")
-      .toLowerCase();
-    if (!haystack.includes(filters.searchNormalized)) return false;
-  }
-
-  return true;
-}
+const matchesListingFilters = matchesCatalogListingFilters;
 
 function computeContextualFacetCounts(
   baseListings: Listing[],

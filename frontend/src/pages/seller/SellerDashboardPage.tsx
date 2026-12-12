@@ -28,6 +28,7 @@ import {
 } from "../../hooks/queries/useChatQueries.ts";
 import { useListingMutations } from "../../hooks/queries/useListingsQueries.ts";
 import { useMonetizationMutations } from "../../hooks/queries/useMonetizationQueries.ts";
+import { useOrderMutations } from "../../hooks/queries/useOrdersQueries.ts";
 import {
   useMySellerProfileQuery,
   useSellerDashboardQuery,
@@ -85,6 +86,7 @@ export default function SellerDashboardPage() {
   const { subOrderStatusMutation } = useSellerMutations();
   const { updateListingMutation, deleteListingMutation } = useListingMutations();
   const { requestPayoutMutation } = useMonetizationMutations();
+  const { transitionEscrowMutation } = useOrderMutations();
 
   const [selectedStoreSlug, setSelectedStoreSlug] = useState<string>("");
   const [activeTab, setActiveTab] = useState<DashboardTab>("listings");
@@ -94,6 +96,7 @@ export default function SellerDashboardPage() {
   const [upgradeHitCap, setUpgradeHitCap] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [withdrawNote, setWithdrawNote] = useState("");
+  const [handoffPins, setHandoffPins] = useState<Record<string, string>>({});
   const [sellerChatThreadId, setSellerChatThreadId] = useState<string | null>(
     null,
   );
@@ -186,6 +189,32 @@ export default function SellerDashboardPage() {
       toast.success(`Shipment ${subOrderId} marked as ${nextStatus}.`);
     } catch (err) {
       toast.error((err as Error).message || "Could not update shipment.");
+    }
+  };
+
+  const handleVerifyHandoffPin = async (
+    event: React.FormEvent,
+    parentOrderId: string,
+  ) => {
+    event.preventDefault();
+    const rawPin = handoffPins[parentOrderId] || "";
+    if (!rawPin.trim()) {
+      toast.error("Enter the buyer's 6-digit handoff PIN or QR token.");
+      return;
+    }
+    try {
+      await transitionEscrowMutation.mutateAsync({
+        orderId: parentOrderId,
+        action: "verify_handoff",
+        pin: rawPin.trim(),
+        actorName: data?.seller?.storeName || "Merchant",
+      });
+      setHandoffPins((prev) => ({ ...prev, [parentOrderId]: "" }));
+      toast.success(
+        `Handoff PIN verified — Escrow released for Order #${parentOrderId}!`,
+      );
+    } catch (err) {
+      toast.error((err as Error).message || "Invalid buyer handoff PIN.");
     }
   };
 
@@ -578,44 +607,121 @@ export default function SellerDashboardPage() {
                 {subOrders.map((sub) => (
                   <div
                     key={sub._id}
-                    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-gray-200 p-4 text-xs"
+                    className="space-y-3 rounded-2xl border border-gray-200 p-4 text-xs"
                   >
-                    <div>
-                      <p className="font-mono font-bold text-slate-900">
-                        {sub._id}{" "}
-                        <span className="font-sans font-normal text-slate-500">
-                          (Order #{sub.parentOrderId})
-                        </span>
-                      </p>
-                      <p className="mt-1 text-slate-600">
-                        Buyer: {sub.customerEmail} · {sub.items.length} line item(s) ·
-                        Tracking: <span className="font-mono">{sub.trackingNumber}</span>
-                      </p>
-                      <p className="mt-1 font-medium text-emerald-700">
-                        Net Payout: {formatPrice(sub.sellerNetPayout)} (Gross{" "}
-                        {formatPrice(sub.discountedSubtotal)} − Fee{" "}
-                        {formatPrice(sub.platformCommission)})
-                      </p>
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <p className="font-mono font-bold text-slate-900">
+                          {sub._id}{" "}
+                          <span className="font-sans font-normal text-slate-500">
+                            (Order #{sub.parentOrderId})
+                          </span>
+                        </p>
+                        <p className="mt-1 text-slate-600">
+                          Buyer: {sub.customerEmail} · {sub.items.length} line item(s) ·
+                          Tracking: <span className="font-mono">{sub.trackingNumber}</span>
+                        </p>
+                        {sub.diasporaRecipient && (
+                          <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-[11px] text-indigo-950">
+                            <span className="rounded bg-indigo-900 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">
+                              Diaspora USD Gift
+                            </span>
+                            <span>
+                              Deliver to{" "}
+                              <strong>{sub.diasporaRecipient.recipientName}</strong>
+                              {sub.diasporaRecipient.recipientRelationship
+                                ? ` (${sub.diasporaRecipient.recipientRelationship})`
+                                : ""}{" "}
+                              ·{" "}
+                              <span className="font-mono font-semibold">
+                                {sub.diasporaRecipient.recipientPhone}
+                              </span>{" "}
+                              ·{" "}
+                              {sub.diasporaRecipient.recipientSubCity
+                                ? `${sub.diasporaRecipient.recipientSubCity}, `
+                                : ""}
+                              {sub.diasporaRecipient.recipientCity}
+                            </span>
+                          </div>
+                        )}
+                        <p className="mt-1 font-medium text-emerald-700">
+                          Net Payout: {formatPrice(sub.sellerNetPayout)} (Gross{" "}
+                          {formatPrice(sub.discountedSubtotal)} − Fee{" "}
+                          {formatPrice(sub.platformCommission)})
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {sub.parentEscrowStatus && (
+                          <span
+                            className={`rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase ${
+                              sub.parentEscrowStatus === "released"
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                : sub.parentEscrowStatus === "held"
+                                  ? "border-amber-200 bg-amber-50 text-amber-900"
+                                  : "border-slate-200 bg-slate-100 text-slate-700"
+                            }`}
+                          >
+                            Escrow {sub.parentEscrowStatus}
+                            {sub.handoffVerifiedAt ? " · PIN Verified" : ""}
+                          </span>
+                        )}
+
+                        <select
+                          aria-label={`Status for sub-order ${sub._id}`}
+                          value={sub.status}
+                          onChange={(e) =>
+                            void handleAdvanceSubOrder(
+                              sub.parentOrderId,
+                              sub._id,
+                              e.target.value,
+                            )
+                          }
+                          className="rounded-xl border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold"
+                        >
+                          <option value="Processing">Processing</option>
+                          <option value="Shipped">Shipped</option>
+                          <option value="Delivered">Delivered</option>
+                        </select>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <select
-                        aria-label={`Status for sub-order ${sub._id}`}
-                        value={sub.status}
-                        onChange={(e) =>
-                          void handleAdvanceSubOrder(
-                            sub.parentOrderId,
-                            sub._id,
-                            e.target.value,
-                          )
+                    {(sub.parentEscrowStatus === "held" ||
+                      sub.parentEscrowStatus === "disputed") && (
+                      <form
+                        onSubmit={(e) =>
+                          void handleVerifyHandoffPin(e, sub.parentOrderId)
                         }
-                        className="rounded-xl border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 px-3 py-2.5"
                       >
-                        <option value="Processing">Processing</option>
-                        <option value="Shipped">Shipped</option>
-                        <option value="Delivered">Delivered</option>
-                      </select>
-                    </div>
+                        <span className="text-[11px] font-semibold text-emerald-950">
+                          Confirm physical pickup / delivery with buyer&apos;s 6-digit PIN:
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            maxLength={48}
+                            aria-label={`Buyer handoff PIN for order ${sub.parentOrderId}`}
+                            value={handoffPins[sub.parentOrderId] || ""}
+                            onChange={(e) =>
+                              setHandoffPins((prev) => ({
+                                ...prev,
+                                [sub.parentOrderId]: e.target.value,
+                              }))
+                            }
+                            placeholder="e.g. 482913"
+                            className="w-40 rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-black focus:outline-none"
+                          />
+                          <button
+                            type="submit"
+                            disabled={transitionEscrowMutation.isPending}
+                            className="rounded-lg bg-emerald-700 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white transition hover:bg-emerald-800 disabled:opacity-50"
+                          >
+                            Verify PIN &amp; Release
+                          </button>
+                        </div>
+                      </form>
+                    )}
                   </div>
                 ))}
               </div>

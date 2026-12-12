@@ -1,16 +1,18 @@
 import { useMemo } from "react";
 import { FaStar } from "react-icons/fa";
-import { HiOutlineCheckBadge, HiOutlineMapPin, HiOutlineScale } from "react-icons/hi2";
+import {
+  HiOutlineCheckBadge,
+  HiOutlineMapPin,
+  HiOutlineScale,
+  HiOutlineTrophy,
+} from "react-icons/hi2";
 import { IoMdClose } from "react-icons/io";
 import { Link } from "react-router-dom";
 import { useMarketplace } from "../../context/marketplaceContext.ts";
-import {
-  formatAttributeValue,
-  getSpecAttributesForCategory,
-  type AttributeFieldSchema,
-} from "../../data/attributeRegistry.ts";
+import { useProducts } from "../../context/productContext.ts";
 import { formatListingLocation } from "../../data/locations.ts";
 import { useModalBehavior } from "../../hooks/useModalBehavior.ts";
+import { evaluateComparisonMatrix } from "../../utils/comparisonMath.ts";
 import {
   getFulfillmentMeta,
   getListingDisplayImages,
@@ -32,44 +34,22 @@ export default function ComparisonDrawer() {
     formatPrice,
   } = useMarketplace();
 
-  const dialogRef = useModalBehavior({
+  const { publishedListings } = useProducts();
+
+  const dialogRef = useModalBehavior<HTMLDivElement>({
     isOpen: isCompareOpen,
     onClose: closeCompare,
   });
 
-  const specRows = useMemo(() => {
-    const fieldMap = new Map<string, AttributeFieldSchema>();
-    for (const listing of compareListings) {
-      for (const field of getSpecAttributesForCategory(
-        listing.categoryId || listing.category,
-      )) {
-        if (!fieldMap.has(field.key)) {
-          fieldMap.set(field.key, field);
-        }
-      }
-    }
-
-    return Array.from(fieldMap.values()).map((field) => {
-      const cells = compareListings.map((listing) => {
-        const raw =
-          listing.attributes?.[field.key] ??
-          (listing as unknown as Record<string, unknown>)[field.key];
-        return raw !== undefined && raw !== null && raw !== ""
-          ? formatAttributeValue(
-              field,
-              raw as string | number | boolean | string[],
-            )
-          : "—";
-      });
-      const distinctValues = new Set(cells.filter((val) => val !== "—"));
-      return {
-        key: field.key,
-        label: field.label,
-        cells,
-        hasDifference: distinctValues.size > 1,
-      };
-    });
-  }, [compareListings]);
+  const analysis = useMemo(
+    () =>
+      evaluateComparisonMatrix(
+        compareListings,
+        publishedListings,
+        "Ethiopia",
+      ),
+    [compareListings, publishedListings],
+  );
 
   if (compareListings.length === 0) return null;
 
@@ -142,7 +122,7 @@ export default function ComparisonDrawer() {
         />
       )}
 
-      <aside
+      <div
         ref={dialogRef}
         tabIndex={-1}
         role="dialog"
@@ -162,7 +142,7 @@ export default function ComparisonDrawer() {
                 Side-by-Side Comparison ({compareListings.length} of 3)
               </h2>
               <p className="text-xs text-slate-500">
-                Specs, price, rating, and seller reputation aligned dynamically.
+                Specs, landed cost, category-median benchmarks, and spec winners aligned dynamically.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -197,14 +177,27 @@ export default function ComparisonDrawer() {
                   <th className="w-44 py-3 pr-4 text-xs font-semibold uppercase tracking-wider text-gray-400">
                     Attribute
                   </th>
-                  {compareListings.map((listing) => {
+                  {compareListings.map((listing, idx) => {
                     const thumb = getListingDisplayImages(listing)[0];
                     const { price } = getListingPriceRange(listing);
                     const flow = getFulfillmentMeta(listing.fulfillmentType);
+                    const ranked = analysis.items[idx];
+                    const medianToneClass =
+                      ranked?.medianStats.tone === "value"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-950"
+                        : ranked?.medianStats.tone === "premium"
+                          ? "border-amber-200 bg-amber-50 text-amber-950"
+                          : "border-slate-200 bg-white text-slate-700";
 
                     return (
                       <th key={listing._id} className="w-60 px-3 pb-4">
-                        <div className="relative rounded-2xl border border-gray-100 bg-slate-50 p-3">
+                        <div
+                          className={`relative rounded-2xl border p-3 ${
+                            ranked?.isOverallWinner
+                              ? "border-emerald-300 bg-emerald-50/40 ring-1 ring-emerald-200"
+                              : "border-gray-100 bg-slate-50"
+                          }`}
+                        >
                           <button
                             type="button"
                             onClick={() => removeFromCompare(listing._id)}
@@ -213,6 +206,31 @@ export default function ComparisonDrawer() {
                           >
                             <IoMdClose className="h-3.5 w-3.5" />
                           </button>
+
+                          {compareListings.length >= 2 && ranked && (
+                            <div className="mb-2 flex flex-wrap items-center gap-1.5 pr-6">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                  ranked.isOverallWinner
+                                    ? "bg-emerald-800 text-white"
+                                    : "bg-slate-200 text-slate-800"
+                                }`}
+                              >
+                                {ranked.isOverallWinner && (
+                                  <HiOutlineTrophy className="h-3 w-3" aria-hidden="true" />
+                                )}
+                                #{ranked.rank}{" "}
+                                {ranked.isOverallWinner ? "Best Value" : "Ranked"}
+                              </span>
+                              {ranked.specWinsCount > 0 && (
+                                <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 shadow-2xs">
+                                  {ranked.specWinsCount}{" "}
+                                  {ranked.specWinsCount === 1 ? "win" : "wins"}
+                                </span>
+                              )}
+                            </div>
+                          )}
+
                           <img
                             src={thumb?.url}
                             alt={thumb?.altText || listing.name}
@@ -233,6 +251,13 @@ export default function ComparisonDrawer() {
                           <p className="mt-1 text-base font-black text-slate-900">
                             {formatPrice(price, listing.currency || "USD")}
                           </p>
+                          {ranked && (
+                            <span
+                              className={`mt-1.5 inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold ${medianToneClass}`}
+                            >
+                              {ranked.medianStats.badgeLabel}
+                            </span>
+                          )}
                         </div>
                       </th>
                     );
@@ -241,18 +266,84 @@ export default function ComparisonDrawer() {
               </thead>
               <tbody className="divide-y divide-gray-100 text-xs sm:text-sm">
                 <tr>
-                  <td className="py-3 pr-4 font-semibold text-gray-500">Rating</td>
-                  {compareListings.map((listing) => (
-                    <td key={listing._id} className="px-3 py-3 text-gray-800">
-                      <span className="inline-flex items-center gap-1 font-semibold">
-                        <FaStar className="h-3.5 w-3.5 text-amber-400" />
-                        {Number(listing.rating || 0).toFixed(1)}
-                        <span className="font-normal text-gray-400">
-                          ({listing.numReviews || 0})
-                        </span>
-                      </span>
+                  <td className="py-3 pr-4 font-semibold text-gray-500">
+                    Est. Landed Cost
+                  </td>
+                  {analysis.items.map((item, idx) => {
+                    const isLowest =
+                      analysis.landedCostWinnerIndices.includes(idx);
+                    return (
+                      <td
+                        key={`${item.listingId}-landed`}
+                        className={`px-3 py-3 text-gray-800 ${
+                          isLowest ? "bg-emerald-50/70" : ""
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5 font-bold text-slate-900">
+                          <span>{formatPrice(item.landedCost.landedTotalUsd, "USD")}</span>
+                          {isLowest && (
+                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-950">
+                              Lowest
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11px] font-normal text-gray-500">
+                          {item.landedCost.modeNote}
+                        </p>
+                      </td>
+                    );
+                  })}
+                </tr>
+
+                <tr>
+                  <td className="py-3 pr-4 font-semibold text-gray-500">
+                    Category Median
+                  </td>
+                  {analysis.items.map((item) => (
+                    <td
+                      key={`${item.listingId}-median`}
+                      className="px-3 py-3 text-gray-700"
+                    >
+                      <p className="font-semibold text-slate-900">
+                        {formatPrice(item.medianStats.medianPriceUsd, "USD")}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-gray-500">
+                        {item.medianStats.categoryLabel} ({item.medianStats.peerCount}{" "}
+                        {item.medianStats.peerCount === 1 ? "peer" : "peers"})
+                      </p>
                     </td>
                   ))}
+                </tr>
+
+                <tr>
+                  <td className="py-3 pr-4 font-semibold text-gray-500">Rating</td>
+                  {compareListings.map((listing, idx) => {
+                    const isRatingWinner =
+                      analysis.ratingWinnerIndices.includes(idx);
+                    return (
+                      <td
+                        key={listing._id}
+                        className={`px-3 py-3 text-gray-800 ${
+                          isRatingWinner ? "bg-emerald-50/70" : ""
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 font-semibold">
+                            <FaStar className="h-3.5 w-3.5 text-amber-400" />
+                            {Number(listing.rating || 0).toFixed(1)}
+                            <span className="font-normal text-gray-400">
+                              ({listing.numReviews || 0})
+                            </span>
+                          </span>
+                          {isRatingWinner && (
+                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-950">
+                              Top Rated
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    );
+                  })}
                 </tr>
                 <tr>
                   <td className="py-3 pr-4 font-semibold text-gray-500">Seller</td>
@@ -286,7 +377,7 @@ export default function ComparisonDrawer() {
                     </td>
                   ))}
                 </tr>
-                {specRows.map((row) => (
+                {analysis.specRows.map((row) => (
                   <tr
                     key={row.key}
                     className={row.hasDifference ? "bg-amber-50/40" : undefined}
@@ -299,21 +390,33 @@ export default function ComparisonDrawer() {
                         </span>
                       )}
                     </td>
-                    {row.cells.map((val, idx) => (
-                      <td
-                        key={`${row.key}-${idx}`}
-                        className="px-3 py-3 font-medium text-gray-900"
-                      >
-                        {val}
-                      </td>
-                    ))}
+                    {row.cells.map((val, idx) => {
+                      const isWinner = row.winnerIndices.includes(idx);
+                      return (
+                        <td
+                          key={`${row.key}-${idx}`}
+                          className={`px-3 py-3 font-medium text-gray-900 ${
+                            isWinner ? "bg-emerald-50/80" : ""
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span>{val}</span>
+                            {isWinner && row.winnerLabel && (
+                              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-950">
+                                {row.winnerLabel}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      );
+                    })}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         </div>
-      </aside>
+      </div>
     </>
   );
 }

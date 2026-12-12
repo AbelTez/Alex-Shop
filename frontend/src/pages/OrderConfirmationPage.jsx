@@ -1,5 +1,7 @@
 import { HiOutlineCheckCircle, HiOutlinePrinter } from "react-icons/hi2";
 import { Link, useLocation, useParams } from "react-router-dom";
+import DiasporaRecipientCard from "../components/Marketplace/DiasporaRecipientCard";
+import { BuyerHandoffPassCard } from "../components/Marketplace/HandoffQrCode";
 import { useAuth } from "../context/authContext";
 import { useMarketplace } from "../context/marketplaceContext";
 import { useOrderByIdQuery } from "../hooks/queries/useOrdersQueries";
@@ -150,6 +152,26 @@ export default function OrderConfirmationPage() {
             )}
           </div>
         </div>
+
+        {/* Buyer Handoff Pass Card (6-digit PIN + SVG QR) */}
+        {order.escrow?.status === "held" && order.escrow?.handoffPin && (
+          <div className="mt-5">
+            <BuyerHandoffPassCard
+              orderId={order._id}
+              handoffPin={order.escrow.handoffPin}
+              handoffToken={order.escrow.handoffToken}
+              compact
+              diasporaRecipient={
+                order.diasporaOrder?.enabled ? order.diasporaOrder : undefined
+              }
+            />
+          </div>
+        )}
+
+        <DiasporaRecipientCard
+          diasporaOrder={order.diasporaOrder}
+          settlementCurrency={order.settlementCurrency}
+        />
 
         {/* Merchant Split Sub-Orders */}
         {Array.isArray(order.subOrders) && order.subOrders.length > 0 && (

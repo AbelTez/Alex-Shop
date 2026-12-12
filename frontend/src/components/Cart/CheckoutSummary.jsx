@@ -3,8 +3,14 @@ import { HiOutlineTag } from "react-icons/hi2";
 import { toast } from "sonner";
 import { useCart } from "../../context/cartContext";
 import { useMarketplace } from "../../context/marketplaceContext";
+import { formatMoney } from "../../utils/currencyHelpers";
 
-export default function CheckoutSummary({ summary, country, overrideItems = null }) {
+export default function CheckoutSummary({
+  summary,
+  country,
+  overrideItems = null,
+  diasporaOrder = null,
+}) {
   const {
     items,
     appliedCoupon,
@@ -17,6 +23,9 @@ export default function CheckoutSummary({ summary, country, overrideItems = null
   const displayItems = overrideItems || items;
   const isAgreedOfferCheckout = Boolean(overrideItems);
   const { formatPrice } = useMarketplace();
+  const isDiasporaUsd = Boolean(diasporaOrder?.enabled);
+  const displayMoney = (amount) =>
+    isDiasporaUsd ? formatMoney(amount, "USD") : formatPrice(amount);
 
   const [promoInput, setPromoInput] = useState("");
 
@@ -41,6 +50,23 @@ export default function CheckoutSummary({ summary, country, overrideItems = null
           </span>
         )}
       </div>
+
+      {isDiasporaUsd && (
+        <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2.5 text-xs text-indigo-950">
+          <p className="font-bold uppercase tracking-wide text-indigo-900">
+            Diaspora USD Settlement
+          </p>
+          <p className="mt-0.5">
+            Delivering to{" "}
+            <strong className="font-semibold">
+              {diasporaOrder.recipientName || "Family in Ethiopia"}
+            </strong>
+            {diasporaOrder.recipientCity
+              ? ` (${diasporaOrder.recipientSubCity ? `${diasporaOrder.recipientSubCity}, ` : ""}${diasporaOrder.recipientCity}, Ethiopia)`
+              : ""}
+          </p>
+        </div>
+      )}
 
       <div className="mt-4 divide-y divide-gray-200 border-t border-gray-200">
         {displayItems.map((product) => (
@@ -87,7 +113,7 @@ export default function CheckoutSummary({ summary, country, overrideItems = null
                   </div>
                 ) : (
                   <p className="mt-1 text-xs text-gray-600">
-                    {formatPrice(product.price)} × {product.quantity}
+                    {displayMoney(product.price)} × {product.quantity}
                   </p>
                 )}
               </div>
@@ -95,7 +121,7 @@ export default function CheckoutSummary({ summary, country, overrideItems = null
 
             {!product.isUnavailable && (
               <p className="text-sm font-bold text-gray-900">
-                {formatPrice(product.price * product.quantity)}
+                {displayMoney(product.price * product.quantity)}
               </p>
             )}
           </div>
@@ -123,11 +149,11 @@ export default function CheckoutSummary({ summary, country, overrideItems = null
                   Shipping:{" "}
                   {sub.shippingCost === 0
                     ? "Free"
-                    : formatPrice(sub.shippingCost)}
+                    : displayMoney(sub.shippingCost)}
                 </p>
               </div>
               <span className="font-bold text-slate-900">
-                {formatPrice(sub.total)}
+                {displayMoney(sub.total)}
               </span>
             </div>
           ))}
@@ -194,13 +220,13 @@ export default function CheckoutSummary({ summary, country, overrideItems = null
       <div className="space-y-2 text-sm text-gray-700">
         <div className="flex justify-between">
           <span>Subtotal</span>
-          <span className="font-medium">{formatPrice(summary.subtotal)}</span>
+          <span className="font-medium">{displayMoney(summary.subtotal)}</span>
         </div>
 
         {summary.discountAmount > 0 && (
           <div className="flex justify-between text-emerald-700">
             <span>Discount ({appliedCoupon?.code})</span>
-            <span>-{formatPrice(summary.discountAmount)}</span>
+            <span>-{displayMoney(summary.discountAmount)}</span>
           </div>
         )}
 
@@ -212,7 +238,7 @@ export default function CheckoutSummary({ summary, country, overrideItems = null
           <span className="font-medium">
             {summary.shippingCost === 0
               ? "Free"
-              : formatPrice(summary.shippingCost)}
+              : displayMoney(summary.shippingCost)}
           </span>
         </div>
 
@@ -220,20 +246,26 @@ export default function CheckoutSummary({ summary, country, overrideItems = null
           <span>
             Estimated Tax ({taxPercent}%{country ? ` · ${country}` : ""})
           </span>
-          <span className="font-medium">{formatPrice(summary.tax)}</span>
+          <span className="font-medium">{displayMoney(summary.tax)}</span>
         </div>
 
         {summary.totalPlatformCommission > 0 && (
           <div className="flex justify-between text-xs text-slate-500">
             <span>Platform Escrow & Seller Protection Fee (included)</span>
-            <span>{formatPrice(summary.totalPlatformCommission)}</span>
+            <span>{displayMoney(summary.totalPlatformCommission)}</span>
           </div>
         )}
 
         <div className="flex justify-between border-t border-gray-200 pt-3 text-lg font-bold text-gray-900">
-          <span>Total</span>
-          <span>{formatPrice(summary.total)}</span>
+          <span>Total {isDiasporaUsd ? "(USD)" : ""}</span>
+          <span>{displayMoney(summary.total)}</span>
         </div>
+
+        {isDiasporaUsd && (
+          <p className="text-right text-[11px] text-gray-500">
+            Reference value in ETB: {formatMoney(summary.total, "ETB")} (charged in USD)
+          </p>
+        )}
       </div>
     </aside>
   );

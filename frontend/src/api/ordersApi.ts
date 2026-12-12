@@ -123,9 +123,10 @@ export function issueOrderRefund(
 export function transitionOrderEscrow(
   orderId: string,
   payload: {
-    action: "release" | "dispute" | "refund";
+    action: "release" | "dispute" | "refund" | "verify_handoff";
     reason?: string;
     actorName?: string;
+    pin?: string;
   },
   options: ApiRequestOptions = {},
 ): Promise<OrderRecord> {

@@ -10,6 +10,7 @@ import { useMarketplace } from "../../context/marketplaceContext.ts";
 import { useOrderMutations } from "../../hooks/queries/useOrdersQueries.ts";
 import type { OrderRecord } from "../../api/ordersApi.ts";
 import type { EscrowStatus } from "../../types/chat.ts";
+import { BuyerHandoffPassCard } from "./HandoffQrCode.tsx";
 
 const ESCROW_STATUS_META: Record<
   EscrowStatus,
@@ -144,6 +145,12 @@ export default function EscrowTimelinePanel({
               Dispute reason: {escrow.disputeReason}
             </p>
           )}
+          {escrow.handoffVerifiedAt && escrow.status === "released" && (
+            <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-900">
+              Verified via Buyer 6-Digit Handoff PIN
+              {escrow.handoffVerifiedBy ? ` (${escrow.handoffVerifiedBy})` : ""}
+            </p>
+          )}
         </div>
 
         {/* Stateful Action Buttons */}
@@ -187,6 +194,18 @@ export default function EscrowTimelinePanel({
             )}
         </div>
       </div>
+
+      {/* Buyer Pickup / Handoff Pass (6-digit OTP + SVG QR) */}
+      {escrow.status === "held" && escrow.handoffPin && !isAdminView && (
+        <BuyerHandoffPassCard
+          orderId={order._id}
+          handoffPin={escrow.handoffPin}
+          handoffToken={escrow.handoffToken}
+          diasporaRecipient={
+            order.diasporaOrder?.enabled ? order.diasporaOrder : undefined
+          }
+        />
+      )}
 
       {/* Inline Dispute Form */}
       {disputeOpen && escrow.status === "held" && (

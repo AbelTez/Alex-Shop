@@ -1,7 +1,8 @@
 import type { BookingRecord, OfferRecord } from "../api/interactionsApi.ts";
 import type { OrderRecord } from "../api/ordersApi.ts";
 import type { ReviewRecord } from "../api/reviewsApi.ts";
-import type { Listing } from "./listing.ts";
+import type { EscrowStatus } from "./chat.ts";
+import type { CurrencyCode, Listing } from "./listing.ts";
 import type {
   BoostPurchaseRecord,
   PayoutRequestRecord,
@@ -99,6 +100,19 @@ export interface SellerDashboardSnapshot {
       parentOrderId: string;
       customerEmail: string;
       createdAt: string;
+      parentEscrowStatus?: EscrowStatus;
+      parentEscrowHeldAmount?: number;
+      handoffVerifiedAt?: string;
+      diasporaRecipient?: {
+        recipientName: string;
+        recipientPhone: string;
+        recipientRelationship?: string;
+        recipientCity: string;
+        recipientSubCity?: string;
+        recipientLandmark?: string;
+        payerName?: string;
+        settlementCurrency: CurrencyCode;
+      };
     }
   >;
   offers: OfferRecord[];

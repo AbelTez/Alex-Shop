@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FaFilter } from "react-icons/fa";
+import { HiOutlineBellAlert } from "react-icons/hi2";
 import { IoMdClose } from "react-icons/io";
 import { useParams, useSearchParams } from "react-router-dom";
+import SavedSearchesPanel from "../components/Marketplace/SavedSearchesPanel";
 import FilterSideBar from "../components/Product/FilterSideBar";
 import SortOptions from "../components/Product/SortOptions";
 import ProductGrid from "../components/Product/ProductGrid";
@@ -30,10 +32,20 @@ const CHIP_CONFIG = [
 export default function Collection() {
   const { collection = "all" } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { selectedLocation, setSelectedLocation, isOnline } = useMarketplace();
+  const {
+    selectedLocation,
+    setSelectedLocation,
+    isOnline,
+    savedSearches,
+    totalSavedSearchUnreadCount,
+    isSearchSaved,
+    saveSearchAlert,
+    t,
+  } = useMarketplace();
   const sideBarRef = useRef(null);
   const itemsContainerRef = useRef(null);
   const [isSideBarOpen, setIsSideBarOpen] = useState(false);
+  const [showWatchlists, setShowWatchlists] = useState(false);
 
   const searchKey = searchParams.toString();
   const urlLocation = searchParams.get("location");
@@ -137,6 +149,11 @@ export default function Collection() {
   }, [data, collection, searchKey]);
 
   const activeSearch = searchParams.get("search") || "";
+  const currentSearchSaved = isSearchSaved({
+    collection,
+    searchKey,
+    effectiveLocation,
+  });
 
   const collectionTitle = useMemo(() => {
     if (activeSearch) return `Results for "${activeSearch}"`;
@@ -334,8 +351,54 @@ export default function Collection() {
               </p>
             )}
           </div>
-          <SortOptions />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={currentSearchSaved}
+              onClick={() => {
+                saveSearchAlert({
+                  collection,
+                  searchKey,
+                  effectiveLocation,
+                });
+                setShowWatchlists(true);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                currentSearchSaved
+                  ? "border-indigo-300 bg-indigo-50 text-indigo-950"
+                  : "border-gray-300 bg-white text-slate-800 hover:border-black"
+              }`}
+            >
+              <HiOutlineBellAlert className="h-4 w-4" aria-hidden="true" />
+              {currentSearchSaved ? t("alerts.watching") : t("alerts.saveSearch")}
+            </button>
+
+            {savedSearches.length > 0 && (
+              <button
+                type="button"
+                aria-expanded={showWatchlists}
+                onClick={() => setShowWatchlists((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 transition hover:border-black"
+              >
+                Watchlists ({savedSearches.length})
+                {totalSavedSearchUnreadCount > 0 && (
+                  <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    {totalSavedSearchUnreadCount}
+                  </span>
+                )}
+              </button>
+            )}
+
+            <SortOptions />
+          </div>
         </div>
+
+        {showWatchlists && (
+          <SavedSearchesPanel
+            compact
+            onApply={() => setShowWatchlists(false)}
+          />
+        )}
 
         {/* Active Filter Chips */}
         {activeChips.length > 0 && (

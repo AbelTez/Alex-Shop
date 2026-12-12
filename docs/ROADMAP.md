@@ -12,33 +12,39 @@ has a gate — a concrete, checkable condition — rather than a vague finish li
 | 3 | Seller onboarding, listing wizard, dashboard, storefront, multi-vendor cart split | A two-seller cart yields two sub-orders whose totals and commission reconcile to the parent | ✅ Complete |
 | 4 | Commission rules, boost packages, plan tiers, moderation queue, payouts | Admin can set a take rate, approve a listing, sell a boost, and see all three revenue streams reconcile | ✅ Complete |
 | 5 | Chat, structured offers, escrow, trust and reporting | An offer accepted in one tab produces a payable checkout in another | ✅ Complete |
-| 6 | Performance budgets, full i18n coverage, WCAG audit, E2E, CI, docs | CI gates lint, types, unit, E2E and a performance budget — and the README shows the numbers | 🔶 Partial |
+| 6 | Performance budgets, full i18n coverage, WCAG audit, E2E, CI, docs | CI gates lint, types, unit, E2E and a performance budget — and the README shows the numbers | ✅ Core Verified (CI E2E/LHCI Pending Live Browser) |
+| 7 | Trust Handshake, Cross-Flow Commerce & Grounded AI/RAG (Tracks 1–6D, Zero ML) | OTP/QR escrow release, diaspora mode, saved search/winner compare, reverse requests, cross-flow bundles, session-safe RAG without ML | 🚧 Tracks 1–3 Complete (Tracks 4–6 Pending) |
 
 ## Phase 6 detail
 
 **Done**
 
-- Playwright E2E — 13 tests covering the buyer funnel, route guards, all three
-  roles, and the demo role switcher, run against the production build
-- GitHub Actions CI gating typecheck, lint, 74 unit tests, E2E, production build
-  and Storybook build
-- README with architecture diagram, and five decision records in `docs/adr/`
-- Demo role switcher so a reviewer sees all three sides in one click
-- Amharic/English with Ethiopic typography, Ethiopian calendar, ETB/USD
-- Image payload cut from 2.8 MB to 301 KB; route-level code splitting
-- PWA manifest and an offline draft queue
+- Consolidated 2-tier sticky desktop & mobile header (`Header` + `NavBar` + inline `SearchBar` + `MarketplaceBar` + portaled drawers) and non-horizontally-scrollable sticky desktop filter sidebar (`Collection` + `FilterSideBar`)
+- Vitest + React Testing Library + `axe-core` WCAG structural/ARIA audits passing (10 test files, 84 tests) alongside `tsc --noEmit`, `eslint .`, production Vite build, and Storybook static build
+- Localized Ethiopian payment rails UI (Telebirr, CBE Birr, Chapa) entering Escrow Held cleanly (`validateEthiopianMobilePayment`)
+- Amharic/English (`EN` / `አማ`) with `Noto Sans Ethiopic`, 13-month Ethiopian Calendar (`ዓ.ም.`), `+251` phone formatting, Data Saver mode, PWA manifest, and offline draft queue
+- Architecture README + 5 decision records in `docs/adr/`, Playwright E2E specs (`playwright.config.ts`, `e2e/*.spec.ts`), Lighthouse CI config (`lighthouserc.json`), and GitHub Actions workflow (`.github/workflows/ci.yml`)
 
 **Outstanding**
 
-- Lighthouse budgets in CI, with before/after numbers published under 3G throttling
-- `axe` automation in CI (Storybook has the a11y addon; nothing gates on it)
-- A real caching service worker — the manifest and draft queue exist, but HTTP
-  response caching does not, so "works offline" is narrower than it sounds
-- Full i18n coverage of page copy; 29 of 32 keys are wired but most body text is
-  still hardcoded English
-- Finish the `.jsx` → `.tsx` migration, or enable `checkJs`. JSX files are not
-  type-checked today, which is how a missing import once reached `main` with a
-  broken build
+- Execute Playwright (`npm run test:e2e`) and Lighthouse CI (`@lhci/cli`) in a live Chromium environment / GitHub Actions runner to publish 3G throttling & browser `color-contrast` numbers
+- Finish full inner-page Amharic translations and remaining `.jsx` → `.tsx` migrations (or enable `checkJs`)
+- Replace MSW (`public/mockServiceWorker.js`) with real HTTP response caching once a real backend replaces `src/mocks/handlers/*`
+
+---
+
+## Phase 7: Standout Marketplace Differentiators & Grounded AI/RAG (No Custom ML)
+
+- **Baseline cleanup:** Consolidate duplicate `DemoRoleSwitcher.jsx`/`.tsx` and align E2E/README references cleanly.
+- **Track 1 — 6-Digit OTP + SVG QR Escrow Handoff Verification:** Buyer receives 6-digit handoff PIN + SVG QR when Escrow is held; seller enters buyer PIN in `SellerDashboardPage` to atomically transition `held → released` live across tabs via `BroadcastChannel` (`INVALID_HANDOFF_PIN` on mismatch; seller snapshot omits PIN).
+- **Track 2 — "Diaspora Buy-for-Family in Ethiopia" Mode:** Payer settles Checkout in `USD` while specifying a separate Ethiopian recipient name, `+251` mobile (`formatEthiopianPhone`), and sub-city for handoff tracking.
+- **Track 3 — Saved-Search Alerts & Ranked Value Comparison:** URL filter watchlists with live drop/match alerts (`Collection.jsx`) + per-row spec winner highlights, landed cost, and category-median badges (`ComparisonDrawer.tsx`, pure TypeScript math).
+- **Track 4 — Reverse Marketplace ("Post a Request" + Seller Quote Bidding):** Schema-driven buyer needs feed (`attributeRegistry.ts`) → Open Buyer Leads tab in `SellerDashboardPage` → structured quote bubble in `ChatThreadPanel` → Escrow Checkout (`409 OFFER_ALREADY_PAID` guarded).
+- **Track 5 — Cross-Flow "Buy + Book" & Inspection Bundles:** Pair `buy_now` goods with verified `booking` installation slots or `contact_seller` deals with certified mechanic inspections in multi-vendor checkout splitting.
+- **Track 6A — Grounded AI API + RAG Boundary (`src/api/aiApi.ts` + `ragRetriever.ts`):** Deterministic local RAG over live listings, category schemas, verified reviews, and platform rules + optional `sessionStorage` BYOK / proxy seam (never bundles keys in `VITE_*`; obeys `Data Saver` and `AbortSignal`).
+- **Track 6B — Buyer AI:** Natural-language English/Amharic search-to-filter parser + citation-grounded Listing Q&A & Comparison Verdict.
+- **Track 6C — Seller AI:** Unstructured note/photo → schema-validated `ListingWizardPage` auto-fill + grounded `ChatThreadPanel` draft replies.
+- **Track 6D — Admin AI:** Policy-RAG moderation risk triage & dispute timeline brief inside `ModerationQueuePage` (strictly advisory, human-in-the-loop only).
 
 ## Deliberately not built
 

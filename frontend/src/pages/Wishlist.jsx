@@ -3,6 +3,7 @@ import { HiOutlineHeart, HiOutlineShoppingBag } from "react-icons/hi2";
 import { RiDeleteBin3Line } from "react-icons/ri";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
+import SavedSearchesPanel from "../components/Marketplace/SavedSearchesPanel";
 import { useCart } from "../context/cartContext";
 import { useWishlist } from "../context/wishlistContext";
 import { useDocumentMeta } from "../hooks/useDocumentMeta";
@@ -313,6 +314,8 @@ export default function Wishlist() {
           )}
         </div>
       )}
+
+      <SavedSearchesPanel />
     </section>
   );
 }

@@ -106,6 +106,10 @@ export interface EscrowRecord {
   currency: CurrencyCode;
   heldAt: string;
   autoReleaseAt: string;
+  handoffPin?: string;
+  handoffToken?: string;
+  handoffVerifiedAt?: string;
+  handoffVerifiedBy?: string;
   disputeReason?: string;
   releasedAt?: string;
   refundedAt?: string;

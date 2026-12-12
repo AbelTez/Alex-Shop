@@ -9,15 +9,18 @@ import { useOrders } from "../../context/orderContext";
 import { useChatThreadByIdQuery } from "../../hooks/queries/useChatQueries";
 import {
   ADDRESS_SUGGESTIONS,
+  buildDiasporaShippingAddress,
   calculateCheckoutShipping,
   calculateCheckoutSummary,
   validateCardDetails,
   validateCheckoutContactAndShipping,
+  validateDiasporaRecipient,
   validateEthiopianMobilePayment,
 } from "../../utils/checkoutHelpers";
 import { formatEthiopianPhone } from "../../utils/ethiopianDate";
 import { analytics } from "../../utils/analytics";
 import CheckoutSummary from "./CheckoutSummary";
+import DiasporaRecipientSection from "./DiasporaRecipientSection";
 import PaypalButton from "./PaypalButton";
 
 const EMPTY_SHIPPING = {
@@ -28,6 +31,20 @@ const EMPTY_SHIPPING = {
   postalCode: "",
   country: "United States",
   phone: "",
+};
+
+const EMPTY_DIASPORA = {
+  enabled: false,
+  payerName: "",
+  payerCountry: "United States",
+  settlementCurrency: "USD",
+  recipientName: "",
+  recipientPhone: "",
+  recipientRelationship: "Mother",
+  recipientCity: "Addis Ababa",
+  recipientSubCity: "Bole",
+  recipientLandmark: "",
+  familyNote: "",
 };
 
 function formatCardNumber(value) {
@@ -110,6 +127,14 @@ function CheckoutForm({
   const [isPaypalReady, setIsPaypalReady] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [diasporaOrder, setDiasporaOrder] = useState(() => ({
+    ...EMPTY_DIASPORA,
+    payerName: user?.name || "",
+  }));
+
+  const effectiveCountry = diasporaOrder.enabled
+    ? "Ethiopia"
+    : shippingAddress.country;
 
   const summary = useMemo(
     () =>
@@ -120,7 +145,7 @@ function CheckoutForm({
             ? appliedCoupon
             : null,
         shippingMethodId,
-        country: shippingAddress.country,
+        country: effectiveCountry,
       }),
     [
       activeItems,
@@ -128,7 +153,7 @@ function CheckoutForm({
       appliedCoupon,
       effectiveItemCount,
       shippingMethodId,
-      shippingAddress.country,
+      effectiveCountry,
     ],
   );
 
@@ -143,20 +168,20 @@ function CheckoutForm({
     () =>
       calculateCheckoutShipping({
         shippingMethodId: "standard",
-        country: shippingAddress.country,
+        country: effectiveCountry,
         isFreeStandardShipping: effectiveFreeShipping,
       }),
-    [shippingAddress.country, effectiveFreeShipping],
+    [effectiveCountry, effectiveFreeShipping],
   );
 
   const expressQuote = useMemo(
     () =>
       calculateCheckoutShipping({
         shippingMethodId: "express",
-        country: shippingAddress.country,
+        country: effectiveCountry,
         isFreeStandardShipping: effectiveFreeShipping,
       }),
-    [shippingAddress.country, effectiveFreeShipping],
+    [effectiveCountry, effectiveFreeShipping],
   );
 
   const addressSuggestions = useMemo(() => {
@@ -202,6 +227,48 @@ function CheckoutForm({
     toast.info("Demo shipping details filled.");
   };
 
+  const handleDiasporaChange = (nextDiaspora) => {
+    setDiasporaOrder(nextDiaspora);
+    if (
+      nextDiaspora.enabled &&
+      (paymentMethod === "telebirr" ||
+        paymentMethod === "cbe_birr" ||
+        paymentMethod === "chapa" ||
+        paymentMethod === "cod")
+    ) {
+      setPaymentMethod("card");
+      setIsPaypalReady(false);
+    }
+  };
+
+  const handleFillDemoDiaspora = () => {
+    if (!email.trim()) setEmail("dawit.diaspora@example.com");
+    setDiasporaOrder({
+      enabled: true,
+      payerName: user?.name || "Dawit Kebede",
+      payerCountry: "United States",
+      settlementCurrency: "USD",
+      recipientName: "Tigist Alemu",
+      recipientPhone: "0911234567",
+      recipientRelationship: "Mother",
+      recipientCity: "Addis Ababa",
+      recipientSubCity: "Bole",
+      recipientLandmark: "Bole Medhanialem, near Harmony Hotel",
+      familyNote: "Call Tigist 30 mins before courier arrival",
+    });
+    setFieldErrors({});
+    toast.info("Sample Diaspora Ethiopia recipient details filled.");
+  };
+
+  const handleClearFieldError = (key) => {
+    if (!fieldErrors[key]) return;
+    setFieldErrors((prev) => {
+      const copy = { ...prev };
+      delete copy[key];
+      return copy;
+    });
+  };
+
   const submitFinalOrder = async ({
     resolvedPaymentMethod,
     isPaid,
@@ -229,20 +296,46 @@ function CheckoutForm({
         });
       }
 
+      const diasporaCheck = diasporaOrder.enabled
+        ? validateDiasporaRecipient(diasporaOrder)
+        : { isValid: true, errors: {}, normalized: null };
+
+      const resolvedShippingAddress = diasporaCheck.normalized
+        ? buildDiasporaShippingAddress(diasporaCheck.normalized)
+        : { ...shippingAddress };
+
+      const payerParts = String(diasporaCheck.normalized?.payerName || "")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+
+      const resolvedBillingAddress = sameAsShipping
+        ? diasporaCheck.normalized
+          ? {
+              firstName: payerParts[0] || resolvedShippingAddress.firstName,
+              lastName: payerParts.slice(1).join(" ") || "Diaspora",
+              address: "Diaspora Online USD Checkout",
+              city: diasporaCheck.normalized.payerCountry || "United States",
+              postalCode: "00000",
+              country: diasporaCheck.normalized.payerCountry || "United States",
+            }
+          : { ...shippingAddress }
+        : { ...billingAddress };
+
       const orderPayload = {
         userId: user?._id || null,
         customerEmail: email.trim().toLowerCase(),
         isGuest: !isAuthenticated,
+        settlementCurrency: "USD",
         paymentMethod: resolvedPaymentMethod,
         paymentDetails,
         isPaid,
         paidAt: isPaid ? new Date().toISOString() : null,
         shippingMethod: summary.shippingMethod,
         shippingMethodId: summary.shippingMethodId,
-        shippingAddress: { ...shippingAddress },
-        billingAddress: sameAsShipping
-          ? { ...shippingAddress }
-          : { ...billingAddress },
+        shippingAddress: resolvedShippingAddress,
+        billingAddress: resolvedBillingAddress,
+        diasporaOrder: diasporaCheck.normalized || undefined,
         appliedCouponCode:
           !overrideItems && summary.couponEligible ? appliedCoupon?.code : null,
         acceptedOffer: agreedOfferContext || undefined,
@@ -288,11 +381,21 @@ function CheckoutForm({
   };
 
   const validateBaseCheckout = () => {
-    const contactValidation = validateCheckoutContactAndShipping({
-      email,
-      shippingAddress,
-    });
-    const nextErrors = { ...contactValidation.errors };
+    let nextErrors = {};
+    if (diasporaOrder.enabled) {
+      const trimmedEmail = String(email || "").trim();
+      if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+        nextErrors.email = "Valid email address is required.";
+      }
+      const diasporaValidation = validateDiasporaRecipient(diasporaOrder);
+      nextErrors = { ...nextErrors, ...diasporaValidation.errors };
+    } else {
+      const contactValidation = validateCheckoutContactAndShipping({
+        email,
+        shippingAddress,
+      });
+      nextErrors = { ...contactValidation.errors };
+    }
 
     if (!sameAsShipping) {
       if (!billingAddress.address.trim()) {
@@ -530,8 +633,44 @@ function CheckoutForm({
             </div>
           </section>
 
-          {/* Shipping Address */}
-          <section className="rounded-2xl border border-gray-200 bg-white p-6">
+          {/* Diaspora Buy-for-Family in Ethiopia Mode */}
+          <DiasporaRecipientSection
+            diaspora={diasporaOrder}
+            onChange={handleDiasporaChange}
+            onFillDemo={handleFillDemoDiaspora}
+            fieldErrors={fieldErrors}
+            onClearError={handleClearFieldError}
+            t={t}
+          />
+
+          {/* Standard Shipping Address (replaced by Diaspora Recipient when active) */}
+          {diasporaOrder.enabled ? (
+            <section className="rounded-2xl border border-gray-200 bg-white p-5 text-xs text-gray-600">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-gray-900">
+                  Local Delivery Destination (Ethiopia)
+                </h2>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                  15% Ethiopia VAT &amp; Local Dispatch Applied
+                </span>
+              </div>
+              <p className="mt-2">
+                Dispatching directly to{" "}
+                <strong className="text-gray-900">
+                  {diasporaOrder.recipientName || "Family Recipient"}
+                </strong>{" "}
+                in{" "}
+                <strong className="text-gray-900">
+                  {diasporaOrder.recipientSubCity
+                    ? `${diasporaOrder.recipientSubCity}, `
+                    : ""}
+                  {diasporaOrder.recipientCity || "Addis Ababa"}, Ethiopia
+                </strong>
+                .
+              </p>
+            </section>
+          ) : (
+            <section className="rounded-2xl border border-gray-200 bg-white p-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-bold text-gray-900">
                 Shipping Address
@@ -830,6 +969,7 @@ function CheckoutForm({
               </label>
             )}
           </section>
+          )}
 
           {/* Shipping Method */}
           <section className="rounded-2xl border border-gray-200 bg-white p-6">
@@ -886,7 +1026,9 @@ function CheckoutForm({
                 onChange={(e) => setSameAsShipping(e.target.checked)}
                 className="h-4 w-4 rounded border-gray-300 text-black focus:ring-black"
               />
-              Same as shipping address
+              {diasporaOrder.enabled
+                ? "Use overseas Diaspora payer profile for USD billing"
+                : "Same as shipping address"}
             </label>
 
             {!sameAsShipping && (
@@ -995,6 +1137,11 @@ function CheckoutForm({
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-lg font-bold text-gray-900">
                 {t("checkout.paymentHeading")}
+                {diasporaOrder.enabled && (
+                  <span className="ml-2 rounded-full bg-indigo-100 px-2.5 py-0.5 align-middle text-[11px] font-bold uppercase text-indigo-900">
+                    USD Locked
+                  </span>
+                )}
               </h2>
               <span className="inline-flex items-center gap-1 text-xs text-gray-500">
                 <FaLock className="h-3 w-3" />
@@ -1002,24 +1149,38 @@ function CheckoutForm({
               </span>
             </div>
 
+            {diasporaOrder.enabled && (
+              <p className="mb-4 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2.5 text-xs text-indigo-950">
+                Diaspora USD Settlement active — settle in{" "}
+                <strong>USD ($)</strong> using Card, PayPal, or Express Pay. Local
+                ETB mobile wallets and Cash on Delivery are disabled for remote family
+                deliveries.
+              </p>
+            )}
+
             <div
               className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-3"
               role="group"
               aria-label={t("checkout.paymentHeading")}
             >
               {[
-                { id: "card", label: "Credit Card", badge: "Global" },
+                { id: "card", label: "Credit Card", badge: "Global USD" },
                 { id: "telebirr", label: "Telebirr", badge: "ET Mobile" },
                 { id: "cbe_birr", label: "CBE Birr", badge: "Bank / Mobile" },
                 { id: "chapa", label: "Chapa", badge: "ET Gateway" },
-                { id: "paypal", label: "PayPal", badge: "Global" },
+                { id: "paypal", label: "PayPal", badge: "Global USD" },
                 { id: "cod", label: "Cash on Delivery", badge: "Pay on Arrival" },
-              ].map((opt) => (
+              ].map((opt) => {
+                const disabledInDiaspora =
+                  diasporaOrder.enabled && opt.id !== "card" && opt.id !== "paypal";
+                return (
                 <button
                   type="button"
                   key={opt.id}
+                  disabled={disabledInDiaspora}
                   aria-pressed={paymentMethod === opt.id}
                   onClick={() => {
+                    if (disabledInDiaspora) return;
                     setPaymentMethod(opt.id);
                     setIsPaypalReady(false);
                     setFieldErrors((prev) => ({
@@ -1030,21 +1191,28 @@ function CheckoutForm({
                     }));
                   }}
                   className={`flex flex-col items-start rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition ${
-                    paymentMethod === opt.id
-                      ? "border-black bg-black text-white"
-                      : "border-gray-200 text-gray-700 hover:border-black"
+                    disabledInDiaspora
+                      ? "cursor-not-allowed border-gray-200 bg-gray-50 text-gray-400 opacity-60"
+                      : paymentMethod === opt.id
+                        ? "border-black bg-black text-white"
+                        : "border-gray-200 text-gray-700 hover:border-black"
                   }`}
                 >
                   <span>{opt.label}</span>
                   <span
                     className={`mt-0.5 text-[10px] font-medium ${
-                      paymentMethod === opt.id ? "text-gray-300" : "text-gray-500"
+                      disabledInDiaspora
+                        ? "text-gray-400"
+                        : paymentMethod === opt.id
+                          ? "text-gray-300"
+                          : "text-gray-500"
                     }`}
                   >
-                    {opt.badge}
+                    {disabledInDiaspora ? "USD only in Diaspora" : opt.badge}
                   </span>
                 </button>
-              ))}
+                );
+              })}
             </div>
 
             {paymentMethod === "card" && (
@@ -1321,7 +1489,9 @@ function CheckoutForm({
                       ? `Continue to PayPal ($${summary.total.toFixed(2)})`
                       : agreedOfferContext
                         ? `${t("checkout.payAgreedPrice")} ($${summary.total.toFixed(2)})`
-                        : `${t("checkout.placeOrder")} ($${summary.total.toFixed(2)})`}
+                        : diasporaOrder.enabled
+                          ? `Place Diaspora USD Order ($${summary.total.toFixed(2)})`
+                          : `${t("checkout.placeOrder")} ($${summary.total.toFixed(2)})`}
                 </button>
               )}
             </div>
@@ -1333,8 +1503,9 @@ function CheckoutForm({
       <div className="lg:col-span-5">
         <CheckoutSummary
           summary={summary}
-          country={shippingAddress.country}
+          country={effectiveCountry}
           overrideItems={overrideItems}
+          diasporaOrder={diasporaOrder}
         />
       </div>
     </div>

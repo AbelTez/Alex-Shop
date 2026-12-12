@@ -84,13 +84,20 @@ export function useOrderMutations() {
       action,
       reason,
       actorName,
+      pin,
     }: {
       orderId: string;
-      action: "release" | "dispute" | "refund";
+      action: "release" | "dispute" | "refund" | "verify_handoff";
       reason?: string;
       actorName?: string;
+      pin?: string;
     }) =>
-      ordersApi.transitionOrderEscrow(orderId, { action, reason, actorName }),
+      ordersApi.transitionOrderEscrow(orderId, {
+        action,
+        reason,
+        actorName,
+        pin,
+      }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.orders.all });
       void queryClient.invalidateQueries({ queryKey: ["sellers"] });

@@ -1,4 +1,4 @@
-import { HiOutlineScale } from "react-icons/hi2";
+import { HiOutlineBellAlert, HiOutlineScale } from "react-icons/hi2";
 import { Link, useLocation } from "react-router-dom";
 import { useMarketplace } from "../../context/marketplaceContext.ts";
 import {
@@ -26,6 +26,8 @@ export default function MarketplaceBar({
     syncOfflineDraftsNow,
     compareIds,
     openCompare,
+    savedSearches,
+    totalSavedSearchUnreadCount,
   } = useMarketplace();
 
   const categoryLinks = [
@@ -89,6 +91,20 @@ export default function MarketplaceBar({
               {t("bar.queuedDrafts", { count: offlineDraftsCount })} ·{" "}
               {t("bar.syncNow")}
             </button>
+          )}
+
+          {savedSearches.length > 0 && (
+            <Link
+              to="/wishlist#saved-searches"
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 text-[11px] font-semibold text-indigo-950 transition hover:border-black"
+            >
+              <HiOutlineBellAlert className="h-3.5 w-3.5" aria-hidden="true" />
+              {`Alerts (${
+                totalSavedSearchUnreadCount > 0
+                  ? `${totalSavedSearchUnreadCount} new`
+                  : savedSearches.length
+              })`}
+            </Link>
           )}
 
           {compareIds.length > 0 && (

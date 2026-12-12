@@ -1,6 +1,7 @@
 import { getCommissionRateForCategory } from "../data/sellers.ts";
 import type { VendorSubOrder, VendorSubOrderItem } from "../types/seller.ts";
 import { formatEthiopianPhone } from "./ethiopianDate.ts";
+import { formatHandoffPin } from "./qrSvg.ts";
 import {
   computeCartTotals,
   FREE_SHIPPING_THRESHOLD,
@@ -522,7 +523,7 @@ export function validateCardDetails({
 
 export type EthiopianPaymentKind = "telebirr" | "cbe_birr" | "chapa";
 
-function isValidEthiopianMobileDigits(raw: string): boolean {
+export function isValidEthiopianMobileDigits(raw: string): boolean {
   const digits = String(raw || "").replace(/\D/g, "");
   let national = digits;
   if (digits.startsWith("251")) {
@@ -588,4 +589,161 @@ export function validateEthiopianMobilePayment({
       ? formatEthiopianPhone(trimmedPhone)
       : trimmedPhone,
   };
+}
+
+export const DIASPORA_RELATIONSHIPS = [
+  "Mother",
+  "Father",
+  "Sibling",
+  "Spouse",
+  "Extended Family",
+  "Friend",
+  "Representative",
+] as const;
+
+export interface DiasporaRecipientDetails {
+  enabled: boolean;
+  payerName?: string;
+  payerCountry?: string;
+  settlementCurrency: "USD";
+  recipientName: string;
+  recipientPhone: string;
+  recipientRelationship?: string;
+  recipientCity: string;
+  recipientSubCity?: string;
+  recipientLandmark?: string;
+  familyNote?: string;
+}
+
+/**
+ * Validates and normalizes "Diaspora Buy-for-Family in Ethiopia" recipient
+ * metadata so overseas USD payers specify a reachable +251 recipient and
+ * Ethiopian sub-city / city destination.
+ */
+export function validateDiasporaRecipient(
+  input?: Partial<DiasporaRecipientDetails> | null,
+): {
+  isValid: boolean;
+  errors: Record<string, string>;
+  normalized: DiasporaRecipientDetails | null;
+} {
+  if (!input?.enabled) {
+    return { isValid: true, errors: {}, normalized: null };
+  }
+
+  const errors: Record<string, string> = {};
+  const recipientName = String(input.recipientName || "").trim();
+  const rawPhone = String(input.recipientPhone || "").trim();
+  const recipientCity = String(input.recipientCity || "").trim();
+  const recipientSubCity = String(input.recipientSubCity || "").trim();
+  const recipientLandmark = String(input.recipientLandmark || "").trim();
+  const recipientRelationship =
+    String(input.recipientRelationship || "Family").trim() || "Family";
+  const payerName = String(input.payerName || "").trim();
+  const payerCountry = String(input.payerCountry || "United States").trim();
+  const familyNote = String(input.familyNote || "").trim();
+
+  if (recipientName.length < 2) {
+    errors.diasporaRecipientName =
+      "Ethiopian recipient full name is required.";
+  }
+
+  if (!isValidEthiopianMobileDigits(rawPhone)) {
+    errors.diasporaRecipientPhone =
+      "Enter a valid Ethiopian +251 mobile number (e.g. +251 91 123 4567 or 0911234567).";
+  }
+
+  if (!recipientCity) {
+    errors.diasporaRecipientCity = "Select the Ethiopian destination city.";
+  }
+
+  if (recipientCity.toLowerCase() === "addis ababa" && !recipientSubCity) {
+    errors.diasporaRecipientSubCity =
+      "Select an Addis Ababa sub-city for local handoff dispatch.";
+  }
+
+  if (recipientLandmark.length < 3) {
+    errors.diasporaLandmark =
+      "Enter a street, neighborhood, or landmark in Ethiopia.";
+  }
+
+  const normalizedPhone = isValidEthiopianMobileDigits(rawPhone)
+    ? formatEthiopianPhone(rawPhone)
+    : rawPhone;
+
+  return {
+    isValid: Object.keys(errors).length === 0,
+    errors,
+    normalized: {
+      enabled: true,
+      payerName: payerName || undefined,
+      payerCountry: payerCountry || "United States",
+      settlementCurrency: "USD",
+      recipientName,
+      recipientPhone: normalizedPhone,
+      recipientRelationship,
+      recipientCity,
+      recipientSubCity: recipientSubCity || undefined,
+      recipientLandmark,
+      familyNote: familyNote || undefined,
+    },
+  };
+}
+
+/**
+ * Projects a normalized Diaspora Ethiopian recipient onto the standard order
+ * `shippingAddress` structure so Ethiopia destination shipping & 15% tax apply.
+ */
+export function buildDiasporaShippingAddress(
+  recipient: Pick<
+    DiasporaRecipientDetails,
+    "recipientName" | "recipientPhone" | "recipientCity" | "recipientSubCity" | "recipientLandmark"
+  >,
+): ShippingAddressInput & { subCity?: string } {
+  const nameParts = String(recipient.recipientName || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const firstName = nameParts[0] || "Family";
+  const lastName =
+    nameParts.length > 1 ? nameParts.slice(1).join(" ") : "Recipient";
+  const city = String(recipient.recipientCity || "Addis Ababa").trim();
+  const subCity = String(recipient.recipientSubCity || "").trim();
+  const landmark = String(recipient.recipientLandmark || "").trim();
+
+  return {
+    firstName,
+    lastName,
+    address:
+      landmark || (subCity ? `${subCity}, ${city}` : `${city}, Ethiopia`),
+    city,
+    postalCode: "1000",
+    country: "Ethiopia",
+    phone: formatEthiopianPhone(recipient.recipientPhone),
+    ...(subCity ? { subCity } : {}),
+  };
+}
+
+/**
+ * Formats an SMS/WhatsApp-ready handoff pass summary for a family recipient in
+ * Ethiopia without leaking overseas payer card or billing details.
+ */
+export function buildDiasporaFamilyShareMessage({
+  orderId,
+  handoffPin,
+  recipientName,
+  city,
+  subCity,
+  payerName,
+}: {
+  orderId: string;
+  handoffPin: string;
+  recipientName: string;
+  city: string;
+  subCity?: string;
+  payerName?: string;
+}): string {
+  const destination = subCity ? `${subCity}, ${city}` : city;
+  const senderLabel = payerName ? `${payerName} via Rabbit Marketplace` : "Rabbit Marketplace";
+  return `Hi ${recipientName || "there"}, ${senderLabel} sent order #${orderId} to ${destination}, Ethiopia. Share 6-digit Escrow PIN ${formatHandoffPin(handoffPin)} with the merchant only when inspecting or picking up the item.`;
 }

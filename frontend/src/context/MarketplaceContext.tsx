@@ -17,16 +17,53 @@ import type { CurrencyCode, Listing } from "../types/listing.ts";
 import { formatMoney } from "../utils/currencyHelpers.ts";
 import { formatMarketplaceDate } from "../utils/ethiopianDate.ts";
 import {
+  filterListingsByCollectionAndQuery,
+  parseCatalogFilterParams,
+} from "../utils/catalogFilterHelpers.ts";
+import {
   cacheCatalogSnapshot,
   flushOfflineDraftQueue,
   optimizeImageUrl,
   readOfflineDraftQueue,
 } from "../utils/offlineCache.ts";
+import {
+  buildBaselinePriceMap,
+  buildSavedSearchLabel,
+  canonicalizeSearchKey,
+  evaluateSavedSearchAlert,
+  type SavedSearchAlert,
+  type SavedSearchEvaluation,
+} from "../utils/savedSearchHelpers.ts";
 import { MarketplaceContext } from "./marketplaceContext.ts";
 import { useProducts } from "./productContext.ts";
 
 const MARKETPLACE_PREFS_KEY = "rabbit_client_marketplace_prefs_v1";
+const SAVED_SEARCHES_KEY = "rabbit_client_saved_searches_v1";
 const MAX_COMPARE_ITEMS = 3;
+
+function readSavedSearches(): SavedSearchAlert[] {
+  try {
+    const raw = window.localStorage.getItem(SAVED_SEARCHES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (entry): entry is SavedSearchAlert =>
+            Boolean(entry && typeof entry.id === "string" && typeof entry.label === "string"),
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedSearches(alerts: SavedSearchAlert[]): void {
+  try {
+    window.localStorage.setItem(SAVED_SEARCHES_KEY, JSON.stringify(alerts));
+  } catch {
+    // Ignore quota errors in restricted environments.
+  }
+}
 
 interface StoredPrefs {
   currency: CurrencyCode;
@@ -87,6 +124,7 @@ function writePrefs(prefs: StoredPrefs): void {
 export function MarketplaceProvider({ children }: { children: ReactNode }) {
   const { publishedListings } = useProducts();
   const [prefs, setPrefs] = useState<StoredPrefs>(readPrefs);
+  const [savedSearches, setSavedSearches] = useState<SavedSearchAlert[]>(readSavedSearches);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
   const [cachedCompareMap, setCachedCompareMap] = useState<
     Record<string, Listing>
@@ -120,6 +158,10 @@ export function MarketplaceProvider({ children }: { children: ReactNode }) {
   }, [prefs]);
 
   useEffect(() => {
+    writeSavedSearches(savedSearches);
+  }, [savedSearches]);
+
+  useEffect(() => {
     if (typeof document === "undefined") return;
     document.documentElement.lang = prefs.locale;
     document.documentElement.dir = getLocaleDirection(prefs.locale);
@@ -138,6 +180,8 @@ export function MarketplaceProvider({ children }: { children: ReactNode }) {
     const onStorage = (event: StorageEvent) => {
       if (event.key === MARKETPLACE_PREFS_KEY) {
         setPrefs(readPrefs());
+      } else if (event.key === SAVED_SEARCHES_KEY) {
+        setSavedSearches(readSavedSearches());
       }
     };
     const handleOnline = () => {
@@ -279,6 +323,132 @@ export function MarketplaceProvider({ children }: { children: ReactNode }) {
     setIsCompareOpen(false);
   }, []);
 
+  const savedSearchEvaluations = useMemo(() => {
+    const map: Record<string, SavedSearchEvaluation> = {};
+    for (const alert of savedSearches) {
+      map[alert.id] = evaluateSavedSearchAlert(alert, publishedListings);
+    }
+    return map;
+  }, [savedSearches, publishedListings]);
+
+  const totalSavedSearchUnreadCount = useMemo(
+    () =>
+      Object.values(savedSearchEvaluations).reduce(
+        (sum, ev) => sum + ev.unreadCount,
+        0,
+      ),
+    [savedSearchEvaluations],
+  );
+
+  const isSearchSaved = useCallback(
+    ({
+      collection = "all",
+      searchKey = "",
+      effectiveLocation = "",
+    }: {
+      collection?: string;
+      searchKey?: string;
+      effectiveLocation?: string;
+    }) => {
+      const canonical = canonicalizeSearchKey(searchKey, effectiveLocation);
+      return savedSearches.some(
+        (entry) =>
+          entry.collection === (collection || "all") &&
+          entry.searchKey === canonical,
+      );
+    },
+    [savedSearches],
+  );
+
+  const saveSearchAlert = useCallback(
+    ({
+      collection = "all",
+      searchKey = "",
+      effectiveLocation = "",
+      maxPrice,
+    }: {
+      collection?: string;
+      searchKey?: string;
+      effectiveLocation?: string;
+      maxPrice?: number;
+    }): { created: boolean; alert: SavedSearchAlert } => {
+      const safeCollection = collection || "all";
+      const canonical = canonicalizeSearchKey(searchKey, effectiveLocation);
+      const filters = parseCatalogFilterParams(canonical);
+      const baselineMatches = filterListingsByCollectionAndQuery(
+        publishedListings,
+        safeCollection,
+        filters,
+      );
+      const resolvedMaxPrice =
+        typeof maxPrice === "number" && Number.isFinite(maxPrice)
+          ? maxPrice
+          : Number.isFinite(filters.maxPrice)
+            ? filters.maxPrice
+            : undefined;
+      const nowIso = new Date().toISOString();
+
+      const existing = savedSearches.find(
+        (entry) =>
+          entry.collection === safeCollection && entry.searchKey === canonical,
+      );
+      if (existing) {
+        toast.info(`Watchlist "${existing.label}" is already active.`);
+        return { created: false, alert: existing };
+      }
+
+      const alert: SavedSearchAlert = {
+        id: `watch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        label: buildSavedSearchLabel({
+          collection: safeCollection,
+          searchKey: canonical,
+        }),
+        collection: safeCollection,
+        searchKey: canonical,
+        path: `/collections/${safeCollection}${canonical ? `?${canonical}` : ""}`,
+        maxPrice: resolvedMaxPrice,
+        baselineListingIds: baselineMatches.map((item) => item._id),
+        baselinePrices: buildBaselinePriceMap(baselineMatches),
+        createdAt: nowIso,
+        lastCheckedAt: nowIso,
+      };
+
+      setSavedSearches((prev) => [alert, ...prev]);
+      toast.success(`Saved search alert: ${alert.label}`);
+      return { created: true, alert };
+    },
+    [publishedListings, savedSearches],
+  );
+
+  const removeSavedSearchAlert = useCallback((alertId: string) => {
+    setSavedSearches((prev) => prev.filter((entry) => entry.id !== alertId));
+    toast.info("Saved search alert removed.");
+  }, []);
+
+  const markSavedSearchSeen = useCallback(
+    (alertId: string) => {
+      const nowIso = new Date().toISOString();
+      setSavedSearches((prev) =>
+        prev.map((entry) => {
+          if (entry.id !== alertId) return entry;
+          const filters = parseCatalogFilterParams(entry.searchKey);
+          const matched = filterListingsByCollectionAndQuery(
+            publishedListings,
+            entry.collection,
+            filters,
+          );
+          return {
+            ...entry,
+            baselineListingIds: matched.map((item) => item._id),
+            baselinePrices: buildBaselinePriceMap(matched),
+            lastCheckedAt: nowIso,
+          };
+        }),
+      );
+    },
+    [publishedListings],
+  );
+
   const value = useMemo(
     () => ({
       currency: prefs.currency,
@@ -309,6 +479,13 @@ export function MarketplaceProvider({ children }: { children: ReactNode }) {
       toggleCompare,
       removeFromCompare,
       clearCompare,
+      savedSearches,
+      savedSearchEvaluations,
+      totalSavedSearchUnreadCount,
+      isSearchSaved,
+      saveSearchAlert,
+      removeSavedSearchAlert,
+      markSavedSearchSeen,
     }),
     [
       prefs,
@@ -334,6 +511,13 @@ export function MarketplaceProvider({ children }: { children: ReactNode }) {
       toggleCompare,
       removeFromCompare,
       clearCompare,
+      savedSearches,
+      savedSearchEvaluations,
+      totalSavedSearchUnreadCount,
+      isSearchSaved,
+      saveSearchAlert,
+      removeSavedSearchAlert,
+      markSavedSearchSeen,
     ],
   );
 

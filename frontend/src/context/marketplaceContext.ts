@@ -1,6 +1,10 @@
 import { createContext, useContext } from "react";
 import type { AppLocale, TextDirection } from "../i18n/translations.ts";
 import type { CurrencyCode, Listing } from "../types/listing.ts";
+import type {
+  SavedSearchAlert,
+  SavedSearchEvaluation,
+} from "../utils/savedSearchHelpers.ts";
 
 export interface MarketplaceContextValue {
   currency: CurrencyCode;
@@ -34,6 +38,22 @@ export interface MarketplaceContextValue {
   toggleCompare: (listing: Listing) => { added: boolean; reason?: string };
   removeFromCompare: (listingId: string) => void;
   clearCompare: () => void;
+  savedSearches: SavedSearchAlert[];
+  savedSearchEvaluations: Record<string, SavedSearchEvaluation>;
+  totalSavedSearchUnreadCount: number;
+  isSearchSaved: (params: {
+    collection?: string;
+    searchKey?: string;
+    effectiveLocation?: string;
+  }) => boolean;
+  saveSearchAlert: (params: {
+    collection?: string;
+    searchKey?: string;
+    effectiveLocation?: string;
+    maxPrice?: number;
+  }) => { created: boolean; alert: SavedSearchAlert };
+  removeSavedSearchAlert: (alertId: string) => void;
+  markSavedSearchSeen: (alertId: string) => void;
 }
 
 export const MarketplaceContext =

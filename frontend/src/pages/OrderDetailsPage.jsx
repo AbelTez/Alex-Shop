@@ -13,6 +13,7 @@ import { useCart } from "../context/cartContext";
 import { useMarketplace } from "../context/marketplaceContext";
 import { useOrders } from "../context/orderContext";
 import { useProducts } from "../context/productContext";
+import DiasporaRecipientCard from "../components/Marketplace/DiasporaRecipientCard";
 import EscrowTimelinePanel from "../components/Marketplace/EscrowTimelinePanel";
 import { useOrderByIdQuery } from "../hooks/queries/useOrdersQueries";
 import { useModalBehavior } from "../hooks/useModalBehavior";
@@ -503,6 +504,11 @@ export default function OrderDetailsPage() {
             </div>
           </section>
         )}
+
+        <DiasporaRecipientCard
+          diasporaOrder={order.diasporaOrder}
+          settlementCurrency={order.settlementCurrency}
+        />
 
         {/* Shipping & Payment Breakdown */}
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">

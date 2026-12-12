@@ -6,11 +6,15 @@ import type { ChatThread, EscrowRecord } from "../../types/chat.ts";
 import { isBuyNowListing, type Listing } from "../../types/listing.ts";
 import type { VendorSubOrder } from "../../types/seller.ts";
 import {
+  buildDiasporaShippingAddress,
   buildPersistedSubOrders,
   splitCheckoutBySeller,
+  validateDiasporaRecipient,
+  type DiasporaRecipientDetails,
 } from "../../utils/checkoutHelpers.ts";
 import { CURRENT_TAB_ID, publishChatEvent } from "../../utils/chatTransport.ts";
 import { getVariants } from "../../utils/listingHelpers.ts";
+import { parseEscrowHandoffInput } from "../../utils/qrSvg.ts";
 import {
   applyMockDelay,
   normalizeListingRecord,
@@ -54,10 +58,13 @@ export interface OrderRecord {
     lastName: string;
     address: string;
     city: string;
+    subCity?: string;
     postalCode: string;
     country: string;
     phone?: string;
   };
+  settlementCurrency?: "USD" | "ETB";
+  diasporaOrder?: DiasporaRecipientDetails;
   orderItems: OrderLineItem[];
   subOrders?: VendorSubOrder[];
   totalPlatformCommission?: number;
@@ -200,6 +207,8 @@ export const SEED_ORDERS: OrderRecord[] = [
       currency: "USD",
       heldAt: "2026-12-06T09:16:00.000Z",
       autoReleaseAt: "2026-12-13T09:16:00.000Z",
+      handoffPin: "482913",
+      handoffToken: "RABBIT-HANDOFF:ORD-100242:482913",
       timeline: [
         {
           id: "esc-seed-100242-hold",
@@ -350,6 +359,33 @@ export const ordersHandlers = [
       }
     }
 
+    if (
+      !payload?.customerEmail ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.customerEmail)
+    ) {
+      return HttpResponse.json(
+        { message: "Valid customer email is required", code: "VALIDATION_ERROR" },
+        { status: 400 },
+      );
+    }
+
+    const diasporaCheck = payload.diasporaOrder?.enabled
+      ? validateDiasporaRecipient(payload.diasporaOrder)
+      : { isValid: true, errors: {}, normalized: null };
+    if (!diasporaCheck.isValid) {
+      const firstErr =
+        Object.values(diasporaCheck.errors)[0] ||
+        "Valid Ethiopian recipient details are required for Diaspora Mode.";
+      return HttpResponse.json(
+        {
+          message: firstErr,
+          code: "VALIDATION_ERROR",
+          details: diasporaCheck.errors,
+        },
+        { status: 400 },
+      );
+    }
+
     for (const item of payload.orderItems) {
       const pIdx = updatedListings.findIndex((p) => p._id === item.productId);
       if (pIdx === -1 || updatedListings[pIdx].status !== "published") {
@@ -421,15 +457,26 @@ export const ordersHandlers = [
       });
     }
 
-    if (
-      !payload?.customerEmail ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.customerEmail)
-    ) {
-      return HttpResponse.json(
-        { message: "Valid customer email is required", code: "VALIDATION_ERROR" },
-        { status: 400 },
-      );
-    }
+    const resolvedShippingAddress: OrderRecord["shippingAddress"] =
+      diasporaCheck.normalized
+        ? {
+            firstName: "",
+            lastName: "",
+            address: "",
+            city: "",
+            postalCode: "1000",
+            country: "Ethiopia",
+            ...buildDiasporaShippingAddress(diasporaCheck.normalized),
+          }
+        : {
+            firstName: "",
+            lastName: "",
+            address: "",
+            city: "",
+            postalCode: "",
+            country: "",
+            ...(payload.shippingAddress || {}),
+          };
 
     const orders = loadOrders();
     const orderId = generateUniqueOrderId(orders);
@@ -482,7 +529,7 @@ export const ordersHandlers = [
           .includes("express")
           ? "express"
           : "standard"),
-      country: payload.shippingAddress?.country || "",
+      country: resolvedShippingAddress?.country || "",
       commissionOverrides: loadCommissionRulesMap(),
     });
 
@@ -499,18 +546,32 @@ export const ordersHandlers = [
 
     const nowIso = new Date().toISOString();
     const escrowAmount = Number(payload.totalPrice || 0);
+    const diasporaDest = diasporaCheck.normalized
+      ? diasporaCheck.normalized.recipientSubCity
+        ? `${diasporaCheck.normalized.recipientSubCity}, ${diasporaCheck.normalized.recipientCity}`
+        : diasporaCheck.normalized.recipientCity
+      : "";
+    const escrowNote = diasporaCheck.normalized
+      ? `Diaspora USD payment ($${escrowAmount.toFixed(2)}) locked in escrow for delivery to ${diasporaCheck.normalized.recipientName} (${diasporaDest}).`
+      : acceptedOfferRef
+        ? `Agreed-offer payment ($${escrowAmount.toFixed(2)}) locked in escrow pending handoff confirmation.`
+        : `Order payment ($${escrowAmount.toFixed(2)}) held in escrow until delivery confirmation.`;
     const escrow = buildInitialEscrowRecord(
       escrowAmount,
       "Rabbit Escrow",
-      acceptedOfferRef
-        ? `Agreed-offer payment ($${escrowAmount.toFixed(2)}) locked in escrow pending handoff confirmation.`
-        : `Order payment ($${escrowAmount.toFixed(2)}) held in escrow until delivery confirmation.`,
+      escrowNote,
       nowIso,
+      orderId,
     );
 
     const newOrder: OrderRecord = {
       ...(payload as OrderRecord),
       _id: orderId,
+      shippingAddress: resolvedShippingAddress,
+      settlementCurrency: diasporaCheck.normalized
+        ? "USD"
+        : payload.settlementCurrency || "USD",
+      diasporaOrder: diasporaCheck.normalized || undefined,
       orderItems: enrichedItems,
       subOrders,
       totalPlatformCommission,
@@ -828,9 +889,10 @@ export const ordersHandlers = [
   http.post("/api/orders/:id/escrow", async ({ params, request }) => {
     await applyMockDelay(request);
     const body = (await request.json()) as {
-      action?: "release" | "dispute" | "refund";
+      action?: "release" | "dispute" | "refund" | "verify_handoff";
       reason?: string;
       actorName?: string;
+      pin?: string;
     };
 
     const orders = loadOrders();
@@ -850,13 +912,14 @@ export const ordersHandlers = [
         "Rabbit Escrow",
         "Initial escrow hold initialized.",
         order.createdAt,
+        order._id,
       );
 
     const action = body.action || "release";
     const actor = body.actorName?.trim() || "Buyer";
     const nowIso = new Date().toISOString();
 
-    if (action === "release") {
+    if (action === "release" || action === "verify_handoff") {
       if (
         currentEscrow.status !== "held" &&
         currentEscrow.status !== "disputed"
@@ -870,10 +933,30 @@ export const ordersHandlers = [
         );
       }
 
+      if (action === "verify_handoff") {
+        const expectedPin = String(currentEscrow.handoffPin || "").trim();
+        const submittedPin = parseEscrowHandoffInput(body.pin, order._id);
+        if (!expectedPin || !submittedPin || submittedPin !== expectedPin) {
+          return HttpResponse.json(
+            {
+              message: "Invalid 6-digit buyer handoff PIN or QR token.",
+              code: "INVALID_HANDOFF_PIN",
+            },
+            { status: 400 },
+          );
+        }
+      }
+
       const nextEscrow: EscrowRecord = {
         ...currentEscrow,
         status: "released",
         releasedAt: nowIso,
+        ...(action === "verify_handoff"
+          ? {
+              handoffVerifiedAt: nowIso,
+              handoffVerifiedBy: actor,
+            }
+          : {}),
         timeline: [
           ...currentEscrow.timeline,
           {
@@ -882,8 +965,10 @@ export const ordersHandlers = [
             status: "released",
             actor,
             note:
-              body.reason?.trim() ||
-              "Buyer confirmed receipt/handoff — funds released to merchant.",
+              action === "verify_handoff"
+                ? `6-digit buyer handoff PIN verified by ${actor} — escrow funds released to merchant.`
+                : body.reason?.trim() ||
+                  "Buyer confirmed receipt/handoff — funds released to merchant.",
           },
         ],
       };

@@ -5,6 +5,10 @@ import type {
   ListingReportRecord,
 } from "../types/chat.ts";
 import { convertCurrencyAmount } from "../utils/currencyHelpers.ts";
+import {
+  buildEscrowHandoffPayload,
+  generateSixDigitPin,
+} from "../utils/qrSvg.ts";
 
 export const SELLER_CANNED_REPLIES: readonly string[] = [
   "Yes, this item is available for inspection today in Addis.",
@@ -114,11 +118,14 @@ export function buildInitialEscrowRecord(
   actorName = "System Escrow",
   note = "Payment captured and held in Rabbit Escrow until buyer confirms delivery or handoff.",
   createdAt = new Date().toISOString(),
+  orderIdRef = `ORD-${Date.now().toString().slice(-6)}`,
 ): EscrowRecord {
   const heldDate = new Date(createdAt);
   const autoReleaseAt = new Date(
     heldDate.getTime() + 7 * 24 * 60 * 60 * 1000,
   ).toISOString();
+  const handoffPin = generateSixDigitPin();
+  const handoffToken = buildEscrowHandoffPayload(orderIdRef, handoffPin);
 
   return {
     status: "held",
@@ -126,6 +133,8 @@ export function buildInitialEscrowRecord(
     currency: "USD",
     heldAt: createdAt,
     autoReleaseAt,
+    handoffPin,
+    handoffToken,
     timeline: [
       {
         id: `esc-${Date.now()}-hold`,
