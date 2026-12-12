@@ -282,7 +282,7 @@ export default function Collection() {
   return (
     <div className="flex flex-col lg:flex-row">
       <div className="flex items-center justify-between p-4 lg:hidden">
-        <h2 className="text-2xl uppercase">{collectionTitle}</h2>
+        <h1 className="text-2xl uppercase">{collectionTitle}</h1>
         <button
           type="button"
           onClick={toggleSideBar}
@@ -310,9 +310,9 @@ export default function Collection() {
       <div className="grow p-4 lg:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="hidden text-2xl font-bold uppercase lg:block">
+            <h1 className="hidden text-2xl font-bold uppercase lg:block">
               {collectionTitle}
-            </h2>
+            </h1>
             {!isLoading && (
               <p className="text-sm text-gray-500">
                 {resultState.total}{" "}

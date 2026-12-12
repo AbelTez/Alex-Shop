@@ -85,8 +85,11 @@ export default function DemoRoleSwitcher() {
     }
   };
 
+  // z-50 keeps this above the cookie consent banner, which spans the full
+  // viewport bottom at z-40 and would otherwise swallow the first click a
+  // reviewer makes.
   return (
-    <div className="pointer-events-none fixed bottom-4 left-4 z-30 print:hidden">
+    <div className="pointer-events-none fixed bottom-4 left-4 z-50 print:hidden">
       {isOpen ? (
         <div
           role="group"

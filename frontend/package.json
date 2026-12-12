@@ -12,7 +12,9 @@
     "test:run": "vitest run",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {
     "@paypal/react-paypal-js": "^10.0.0",
@@ -28,6 +30,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
     "@storybook/addon-a11y": "^11.0.5",
     "@storybook/react-vite": "^11.0.5",
     "@testing-library/jest-dom": "^8.0.0",

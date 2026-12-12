@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 
-const SITE_NAME = "Rabbit Store";
+const SITE_NAME = "Rabbit Marketplace";
 const DEFAULT_DESCRIPTION =
-  "Rabbit Store — modern essentials in considered fabrics. Free shipping over $100.";
+  "Rabbit Marketplace — buy goods, deal direct, and book services across Ethiopia. Free standard shipping over $100.";
 
 function upsertMeta(selector, attrs) {
   let el = document.head.querySelector(selector);

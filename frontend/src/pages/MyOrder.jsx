@@ -80,9 +80,9 @@ export default function MyOrder() {
     <div className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
       <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-gray-900">
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900">
             My Orders
-          </h2>
+          </h1>
           <p className="mt-1 text-sm text-gray-500">
             Track shipments, download invoices, reorder favorites, or manage
             returns.
