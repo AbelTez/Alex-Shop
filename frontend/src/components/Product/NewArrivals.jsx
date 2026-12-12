@@ -138,7 +138,7 @@ export default function NewArrivals() {
 
                     <div className="absolute bottom-0 left-0 right-0 rounded-b-lg bg-black/50 p-4 text-white backdrop-blur-md">
                       <Link to={`/product/${product._id}`} className="block">
-                        <h4 className="font-medium">{product.name}</h4>
+                        <h3 className="font-medium">{product.name}</h3>
                         <p className="mt-1">${price.toFixed(2)}</p>
                       </Link>
                     </div>

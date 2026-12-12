@@ -186,25 +186,32 @@ export default function ProductCard({
       {colors.length > 0 && (
         <div className="mb-2 flex items-center gap-1.5">
           {colors.map(({ color, colorHex }) => (
+            // The visible dot stays 16px; the button is padded out to a 24px
+            // hit area so it meets the WCAG 2.2 target-size minimum.
             <button
               type="button"
               key={color}
               aria-label={`Preview ${item.name} in ${color}`}
               title={color}
               onClick={() => setPreviewColor(color)}
-              className={`h-4 w-4 rounded-full border transition ${
-                activeColor === color
-                  ? "border-black ring-1 ring-black ring-offset-1"
-                  : "border-gray-300 hover:scale-110"
-              }`}
-              style={{ backgroundColor: colorHex }}
-            />
+              className="grid h-6 w-6 place-items-center rounded-full transition hover:scale-110"
+            >
+              <span
+                aria-hidden="true"
+                className={`block h-4 w-4 rounded-full border ${
+                  activeColor === color
+                    ? "border-black ring-1 ring-black ring-offset-1"
+                    : "border-gray-300"
+                }`}
+                style={{ backgroundColor: colorHex }}
+              />
+            </button>
           ))}
         </div>
       )}
 
       {/* Brand + Rating */}
-      <div className="flex items-center justify-between gap-2 text-xs text-gray-400">
+      <div className="flex items-center justify-between gap-2 text-xs text-gray-500">
         <span className="truncate font-semibold uppercase tracking-wider">
           {item.brand}
         </span>
@@ -214,7 +221,7 @@ export default function ProductCard({
             <span className="font-semibold">
               {Number(item.rating).toFixed(1)}
             </span>
-            <span className="text-gray-400">({item.numReviews})</span>
+            <span className="text-gray-500">({item.numReviews})</span>
           </span>
         )}
       </div>
@@ -246,7 +253,7 @@ export default function ProductCard({
             {isBookingListing(item) && item.pricingModel === "hourly" ? "/hr" : ""}
           </p>
           {originalPrice && originalPrice > price && (
-            <p className="text-xs text-gray-400 line-through">
+            <p className="text-xs text-gray-500 line-through">
               {formatPrice(originalPrice, item.currency || "USD")}
             </p>
           )}

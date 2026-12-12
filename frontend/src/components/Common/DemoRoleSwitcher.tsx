@@ -21,7 +21,9 @@ const DEMO_ACCOUNTS = [
     id: "seller",
     label: "Seller",
     subtitle: "Bole Tech Hub",
-    email: "seller@techhub.et",
+    // This is the account whose _id (usr-seller-tech) owns seller-techpulse,
+    // so the dashboard resolves "my store" instead of falling back.
+    email: "seller@rabbitstore.com",
     password: "seller123",
     destination: "/seller/dashboard",
   },

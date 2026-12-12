@@ -50,7 +50,7 @@ export default function CompleteTheLook({ items = [], basePrice = 0 }) {
                 className="h-20 w-18 shrink-0 rounded-xl object-cover transition duration-300 group-hover:scale-105"
               />
               <div className="min-w-0 flex-1">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
                   {item.category}
                 </span>
                 <h3 className="truncate text-sm font-semibold text-gray-900">

@@ -274,7 +274,7 @@ function ProductDetailsContent({
                           ({product.numReviews} reviews)
                         </a>
                       ) : (
-                        <span className="text-gray-400">
+                        <span className="text-gray-500">
                           ({product.numReviews} reviews)
                         </span>
                       )}
@@ -297,7 +297,7 @@ function ProductDetailsContent({
 
                   {originalPrice && originalPrice > price && (
                     <>
-                      <p className="text-lg text-gray-400 line-through">
+                      <p className="text-lg text-gray-500 line-through">
                         {formatPrice(originalPrice, product.currency || "USD")}
                       </p>
                       <span className="rounded-full bg-black px-3 py-1 text-xs font-semibold text-white">
@@ -412,7 +412,7 @@ function ProductDetailsContent({
                                   : "border-red-500 bg-red-50 text-red-700"
                                 : inStock
                                   ? "border-gray-300 hover:border-black hover:bg-black hover:text-white"
-                                  : "border-dashed border-gray-200 text-gray-400 line-through hover:border-gray-400"
+                                  : "border-dashed border-gray-200 text-gray-500 line-through hover:border-gray-400"
                             }`}
                           >
                             {size}

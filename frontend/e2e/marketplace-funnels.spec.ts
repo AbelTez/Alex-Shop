@@ -10,10 +10,17 @@ test.describe("Marketplace Core E2E Funnels (CI)", () => {
     const skipLink = page.getByRole("link", { name: /skip to main content/i });
     await expect(skipLink).toBeVisible();
 
-    await page.getByRole("button", { name: /data saver/i }).click();
+    // Below the md breakpoint these controls live in the mobile nav drawer
+    // (NavBar renders RegionalPreferencesControls variant="drawer"), so open it
+    // before reaching for them.
+    const dataSaverToggle = page.getByRole("button", { name: /data saver/i });
+    if (!(await dataSaverToggle.first().isVisible().catch(() => false))) {
+      await page.getByRole("button", { name: /open navigation menu/i }).click();
+    }
+    await dataSaverToggle.first().click();
     await expect(page.locator("html")).toHaveAttribute("data-data-saver", "true");
 
-    await page.getByRole("button", { name: "አማ" }).click();
+    await page.getByRole("button", { name: "አማ" }).first().click();
     await expect(page.locator("html")).toHaveAttribute("lang", "am");
     await expect(page.getByRole("link", { name: "አሁን ይገበያዩ" })).toBeVisible();
   });
@@ -27,7 +34,7 @@ test.describe("Marketplace Core E2E Funnels (CI)", () => {
     await page.locator("[data-grid-card-link='true']").first().click();
     await expect(page).toHaveURL(/\/product\//);
 
-    const addToCart = page.getByRole("button", { name: /add to cart/i });
+    const addToCart = page.getByRole("button", { name: /add to cart/i }).first();
     await addToCart.click();
 
     await page.goto("/checkout");

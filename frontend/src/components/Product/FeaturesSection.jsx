@@ -15,9 +15,9 @@ export default function FeaturesSection() {
             <HiShoppingBag className="text-3xl text-black" />
           </div>
 
-          <h4 className="tracking-tighter mb-2 font-semibold">
+          <h3 className="tracking-tighter mb-2 font-semibold">
             FREE INTERNATIONAL SHIPPING
-          </h4>
+          </h3>
 
           <p className="text-gray-600 text-sm tracking-tighter">
             We ship to over 100 countries worldwide
@@ -30,9 +30,9 @@ export default function FeaturesSection() {
             <HiRefresh className="text-3xl text-black" />
           </div>
 
-          <h4 className="tracking-tighter mb-2 font-semibold">
+          <h3 className="tracking-tighter mb-2 font-semibold">
             100% SECURE PAYMENT
-          </h4>
+          </h3>
 
           <p className="text-gray-600 text-sm tracking-tighter">
             Your payment information is protected with SSL encryption
@@ -45,9 +45,9 @@ export default function FeaturesSection() {
             <HiCreditCard className="text-3xl text-black" />
           </div>
 
-          <h4 className="tracking-tighter mb-2 font-semibold">
+          <h3 className="tracking-tighter mb-2 font-semibold">
             EASY RETURNS
-          </h4>
+          </h3>
 
           <p className="text-gray-600 text-sm tracking-tighter">
             Not satisfied with your purchase? Return it within 30 days

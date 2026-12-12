@@ -307,7 +307,10 @@ export default function NavBar() {
               >
                 <HiOutlineChatBubbleLeftRight className="h-5 w-5 sm:h-6 sm:w-6" />
                 {unreadMessagesCount > 0 && (
-                  <span className="absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-700 px-1 text-[10px] font-bold text-white shadow">
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-700 px-1 text-[10px] font-bold text-white shadow"
+                  >
                     {unreadMessagesCount > 99 ? "99+" : unreadMessagesCount}
                   </span>
                 )}

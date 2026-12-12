@@ -41,7 +41,7 @@ export default function Hero() {
             <div className="mt-10 flex flex-wrap items-center gap-5">
               <Link
                 to="/collections/all"
-                className="group relative overflow-hidden rounded-full bg-orange-500 px-10 py-4 text-sm font-bold uppercase tracking-widest text-white transition-all hover:bg-orange-600 hover:shadow-[0_0_20px_rgba(249,115,22,0.4)]"
+                className="group relative overflow-hidden rounded-full bg-orange-700 px-10 py-4 text-sm font-bold uppercase tracking-widest text-white transition-all hover:bg-orange-800 hover:shadow-[0_0_20px_rgba(249,115,22,0.4)]"
               >
                 {t("hero.shopNow")}
               </Link>
