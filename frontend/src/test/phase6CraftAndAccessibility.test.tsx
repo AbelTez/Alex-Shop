@@ -11,6 +11,7 @@ import Header from "../components/Common/Header.jsx";
 import Hero from "../components/Layout/Hero.jsx";
 import MarketplaceBar from "../components/Layout/MarketplaceBar.tsx";
 import ListingTrustPanel from "../components/Marketplace/ListingTrustPanel.tsx";
+import FilterSideBar from "../components/Product/FilterSideBar.jsx";
 import ProductGrid from "../components/Product/ProductGrid.tsx";
 import { AuthProvider } from "../context/AuthContext.tsx";
 import { CartProvider } from "../context/CartContext.jsx";
@@ -21,6 +22,7 @@ import { WishlistProvider } from "../context/WishlistContext.jsx";
 import { SEED_LISTINGS } from "../data/listings.ts";
 import { getLocaleDirection, translate } from "../i18n/translations.ts";
 import { createAppQueryClient } from "../lib/queryClient.ts";
+import Collection from "../pages/Collection.jsx";
 import MessagesInboxPage from "../pages/MessagesInboxPage.tsx";
 import OrderConfirmationPage from "../pages/OrderConfirmationPage.jsx";
 import { validateEthiopianMobilePayment } from "../utils/checkoutHelpers.ts";
@@ -395,5 +397,59 @@ describe("Phase 6: Accessibility, Ethiopia Localization, Offline PWA & Localized
     await waitFor(() => {
       expect(screen.getByText("Search Results View")).toBeInTheDocument();
     });
+  });
+
+  it("prevents horizontal scroll overflow inside FilterSideBar even with long labels", async () => {
+    const sampleFacets = {
+      category: { "Plumbing & Pipework Services": 3, Smartphones: 2 },
+      location: { bole: 4, kazanchis: 3 },
+      brand: { "Kazanchis Verified Motors & Heavy Equipment": 2, Samsung: 1 },
+      size: { S: 2, M: 3, "256GB": 1 },
+      color: { Black: 4, Blue: 2 },
+    };
+
+    const { container } = render(
+      <Phase6TestShell initialEntries={["/collections/all"]}>
+        <main>
+          <h1>Collection</h1>
+          <FilterSideBar facets={sampleFacets} collection="all" />
+        </main>
+      </Phase6TestShell>,
+    );
+
+    const rootFilterBox = container.querySelector("main > div");
+    expect(rootFilterBox?.className).toContain("overflow-x-hidden");
+    const verticalScrollGroups = container.querySelectorAll(".overflow-y-auto");
+    verticalScrollGroups.forEach((group) => {
+      expect(group.className).toContain("overflow-x-hidden");
+    });
+
+    const audit = await runAxeWithoutJsdomContrast(container);
+    expect(audit.violations).toEqual([]);
+  });
+
+  it("keeps Collection desktop filter aside sticky while scrolling items and free of horizontal overflow", async () => {
+    const { container } = render(
+      <Phase6TestShell initialEntries={["/collections/all"]}>
+        <main>
+          <Routes>
+            <Route path="/collections/:collection" element={<Collection />} />
+          </Routes>
+        </main>
+      </Phase6TestShell>,
+    );
+
+    const layoutRoot = container.querySelector("main > div");
+    expect(layoutRoot?.className).toContain("lg:h-[calc(100vh-6.5rem)]");
+    expect(layoutRoot?.className).toContain("lg:overflow-hidden");
+
+    const aside = container.querySelector("aside");
+    expect(aside).not.toBeNull();
+    expect(aside?.className).toContain("lg:sticky");
+    expect(aside?.className).toContain("lg:self-start");
+    expect(aside?.className).toContain("overflow-x-hidden");
+
+    const itemsColumn = aside?.nextElementSibling;
+    expect(itemsColumn?.className).toContain("lg:overflow-y-auto");
   });
 });

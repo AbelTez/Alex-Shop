@@ -375,12 +375,12 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
     filters.maxPrice < maxPriceCeiling;
 
   return (
-    <div className="w-full space-y-6 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm md:w-72">
+    <div className="w-full space-y-4 overflow-x-hidden rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5 lg:w-64">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-gray-100 pb-4">
-        <h3 className="text-lg font-bold tracking-tight text-gray-900">
+      <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+        <h2 className="text-base font-bold tracking-tight text-gray-900">
           Filters
-        </h3>
+        </h2>
         {hasActiveFacetFilters && (
           <button
             type="button"
@@ -394,11 +394,11 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
 
       {/* Transaction Flow Filter */}
       {showFlowFilter && (
-        <div className="border-b border-gray-100 pb-5">
-          <p className="mb-3 block text-sm font-semibold text-gray-800">
+        <div className="border-b border-gray-100 pb-4">
+          <p className="mb-2.5 block text-xs font-semibold uppercase tracking-wide text-gray-800">
             Transaction Type
           </p>
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {FLOW_ORDER.map((flow) => {
               const meta = getFulfillmentMeta(flow);
               const count = getCount("fulfillmentType", flow);
@@ -408,13 +408,13 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
               return (
                 <label
                   key={flow}
-                  className={`flex items-center justify-between text-sm transition ${
+                  className={`flex items-center justify-between gap-2 text-xs transition ${
                     isDisabled
                       ? "cursor-not-allowed text-gray-300"
                       : "cursor-pointer text-gray-600 hover:text-gray-900"
                   }`}
                 >
-                  <span className="flex items-center">
+                  <span className="flex min-w-0 flex-1 items-center">
                     <input
                       type="checkbox"
                       name="fulfillmentType"
@@ -428,12 +428,14 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
                           event.target.checked,
                         )
                       }
-                      className="mr-3 h-4 w-4 rounded border-gray-300 text-black focus:ring-black disabled:opacity-40"
+                      className="mr-2.5 h-3.5 w-3.5 shrink-0 rounded border-gray-300 text-black focus:ring-black disabled:opacity-40"
                     />
-                    <span>{meta.shortLabel}</span>
+                    <span className="truncate">{meta.shortLabel}</span>
                   </span>
                   {hasFacetData && (
-                    <span className="text-xs text-gray-400">({count})</span>
+                    <span className="shrink-0 text-[11px] text-gray-400">
+                      ({count})
+                    </span>
                   )}
                 </label>
               );
@@ -444,11 +446,11 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
 
       {/* Location Facet */}
       {locationOptions.length > 0 && (
-        <div className="border-b border-gray-100 pb-5">
-          <p className="mb-3 block text-sm font-semibold text-gray-800">
+        <div className="border-b border-gray-100 pb-4">
+          <p className="mb-2.5 block text-xs font-semibold uppercase tracking-wide text-gray-800">
             Ethiopia Location
           </p>
-          <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+          <div className="max-h-40 space-y-1 overflow-x-hidden overflow-y-auto pr-1">
             {locationOptions.map((loc) => {
               const isSelected = isSameOption(filters.location, loc.slug);
               return (
@@ -456,15 +458,17 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
                   type="button"
                   key={loc.slug}
                   onClick={() => handleSingleToggle("location", loc.slug)}
-                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${
+                  className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-xs font-medium transition ${
                     isSelected
                       ? "bg-black font-semibold text-white"
                       : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
                   }`}
                 >
-                  <span>{loc.label}</span>
+                  <span className="truncate">{loc.label}</span>
                   <span
-                    className={isSelected ? "text-gray-300" : "text-gray-400"}
+                    className={`shrink-0 ${
+                      isSelected ? "text-gray-300" : "text-gray-400"
+                    }`}
                   >
                     ({loc.count})
                   </span>
@@ -477,11 +481,11 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
 
       {/* Category Filter */}
       {categories.length > 0 && (
-        <div className="border-b border-gray-100 pb-5">
-          <p className="mb-3 block text-sm font-semibold text-gray-800">
+        <div className="border-b border-gray-100 pb-4">
+          <p className="mb-2.5 block text-xs font-semibold uppercase tracking-wide text-gray-800">
             Category
           </p>
-          <div className="space-y-2">
+          <div className="space-y-1">
             {categories.map((cat) => {
               const count = getCount("category", cat);
               const isSelected = isSameOption(filters.category, cat);
@@ -493,7 +497,7 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
                   key={cat}
                   disabled={isDisabled}
                   onClick={() => handleSingleToggle("category", cat)}
-                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm transition ${
+                  className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-xs transition ${
                     isSelected
                       ? "bg-black font-semibold text-white"
                       : isDisabled
@@ -501,10 +505,10 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
                         : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
                   }`}
                 >
-                  <span>{cat}</span>
+                  <span className="truncate">{cat}</span>
                   {hasFacetData && (
                     <span
-                      className={`text-xs ${
+                      className={`shrink-0 text-[11px] ${
                         isSelected ? "text-gray-300" : "text-gray-400"
                       }`}
                     >
@@ -531,11 +535,11 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
         if (rawOptions.length === 0) return null;
 
         return (
-          <div key={field.key} className="border-b border-gray-100 pb-5">
-            <p className="mb-3 block text-sm font-semibold text-gray-800">
+          <div key={field.key} className="border-b border-gray-100 pb-4">
+            <p className="mb-2.5 block text-xs font-semibold uppercase tracking-wide text-gray-800">
               {field.label}
             </p>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               {rawOptions.map((opt) => {
                 const count = attrFacets[opt] ?? 0;
                 const isSelected = includesOption(selectedVals, opt);
@@ -552,13 +556,13 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
                 return (
                   <label
                     key={opt}
-                    className={`flex items-center justify-between text-sm transition ${
+                    className={`flex items-center justify-between gap-2 text-xs transition ${
                       isDisabled
                         ? "cursor-not-allowed text-gray-300"
                         : "cursor-pointer text-gray-600 hover:text-gray-900"
                     }`}
                   >
-                    <span className="flex items-center">
+                    <span className="flex min-w-0 flex-1 items-center">
                       <input
                         type="checkbox"
                         name={paramKey}
@@ -572,12 +576,14 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
                             event.target.checked,
                           )
                         }
-                        className="mr-3 h-4 w-4 rounded border-gray-300 text-black focus:ring-black disabled:opacity-40"
+                        className="mr-2.5 h-3.5 w-3.5 shrink-0 rounded border-gray-300 text-black focus:ring-black disabled:opacity-40"
                       />
-                      <span>{displayOpt}</span>
+                      <span className="truncate">{displayOpt}</span>
                     </span>
                     {hasFacetData && (
-                      <span className="text-xs text-gray-400">({count})</span>
+                      <span className="shrink-0 text-[11px] text-gray-400">
+                        ({count})
+                      </span>
                     )}
                   </label>
                 );
@@ -589,9 +595,11 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
 
       {/* Gender Filter */}
       {showGender && (
-        <div className="border-b border-gray-100 pb-5">
-          <p className="mb-3 block text-sm font-semibold text-gray-800">Gender</p>
-          <div className="grid grid-cols-2 gap-2">
+        <div className="border-b border-gray-100 pb-4">
+          <p className="mb-2.5 block text-xs font-semibold uppercase tracking-wide text-gray-800">
+            Gender
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
             {genders.map((gender) => {
               const count = getCount("gender", gender);
               const isSelected = isSameOption(filters.gender, gender);
@@ -603,7 +611,7 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
                   key={gender}
                   disabled={isDisabled}
                   onClick={() => handleSingleToggle("gender", gender)}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-medium transition-all duration-200 ${
+                  className={`flex min-w-0 items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition-all duration-200 ${
                     isSelected
                       ? "border-black bg-black font-semibold text-white"
                       : isDisabled
@@ -611,10 +619,10 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
                         : "border-gray-200 text-gray-600 hover:border-gray-300 hover:bg-gray-50"
                   }`}
                 >
-                  <span>{gender}</span>
+                  <span className="truncate">{gender}</span>
                   {hasFacetData && (
                     <span
-                      className={`text-xs ${
+                      className={`shrink-0 text-[11px] ${
                         isSelected ? "text-gray-300" : "text-gray-400"
                       }`}
                     >
@@ -630,9 +638,11 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
 
       {/* Color Filter */}
       {showColor && (
-        <div className="border-b border-gray-100 pb-5">
-          <p className="mb-3 block text-sm font-semibold text-gray-800">Color</p>
-          <div className="flex flex-wrap gap-2.5">
+        <div className="border-b border-gray-100 pb-4">
+          <p className="mb-2.5 block text-xs font-semibold uppercase tracking-wide text-gray-800">
+            Color
+          </p>
+          <div className="flex flex-wrap gap-2">
             {colors.map(({ name, hex }) => {
               const count = getCount("color", name);
               const isSelected = isSameOption(filters.color, name);
@@ -647,9 +657,9 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
                   title={hasFacetData ? `${name} (${count})` : name}
                   aria-label={`${name}${hasFacetData ? ` (${count} items)` : ""}`}
                   onClick={() => handleSingleToggle("color", name)}
-                  className={`relative h-7 w-7 rounded-full border transition-transform duration-150 focus:outline-none ${
+                  className={`relative h-6 w-6 rounded-full border transition-transform duration-150 focus:outline-none ${
                     isSelected
-                      ? "scale-105 ring-2 ring-black ring-offset-2"
+                      ? "scale-105 ring-2 ring-black ring-offset-1"
                       : isDisabled
                         ? "cursor-not-allowed opacity-25"
                         : "cursor-pointer hover:scale-110"
@@ -658,7 +668,7 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
                 >
                   {isSelected && (
                     <span
-                      className={`absolute inset-0 flex items-center justify-center text-xs font-bold ${
+                      className={`absolute inset-0 flex items-center justify-center text-[10px] font-bold ${
                         isWhite ? "text-gray-800" : "text-white"
                       }`}
                     >
@@ -673,11 +683,11 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
       )}
 
       {/* Brand Filter */}
-      <div className="max-h-52 overflow-y-auto border-b border-gray-100 pb-5 pr-1">
-        <p className="mb-3 block text-sm font-semibold text-gray-800">
+      <div className="max-h-52 overflow-x-hidden overflow-y-auto border-b border-gray-100 pb-4 pr-1">
+        <p className="mb-2.5 block text-xs font-semibold uppercase tracking-wide text-gray-800">
           Brand / Provider
         </p>
-        <div className="space-y-2.5">
+        <div className="space-y-1.5">
           {brands.map((brand) => {
             const count = getCount("brand", brand);
             const isSelected = includesOption(filters.brand, brand);
@@ -686,13 +696,13 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
             return (
               <label
                 key={brand}
-                className={`flex items-center justify-between text-sm transition ${
+                className={`flex items-center justify-between gap-2 text-xs transition ${
                   isDisabled
                     ? "cursor-not-allowed text-gray-300"
                     : "cursor-pointer text-gray-600 hover:text-gray-900"
                 }`}
               >
-                <span className="flex items-center">
+                <span className="flex min-w-0 flex-1 items-center">
                   <input
                     type="checkbox"
                     name="brand"
@@ -702,12 +712,14 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
                     onChange={(event) =>
                       handleCheckboxChange("brand", brand, event.target.checked)
                     }
-                    className="mr-3 h-4 w-4 rounded border-gray-300 text-black focus:ring-black disabled:opacity-40"
+                    className="mr-2.5 h-3.5 w-3.5 shrink-0 rounded border-gray-300 text-black focus:ring-black disabled:opacity-40"
                   />
-                  <span>{brand}</span>
+                  <span className="truncate">{brand}</span>
                 </span>
                 {hasFacetData && (
-                  <span className="text-xs text-gray-400">({count})</span>
+                  <span className="shrink-0 text-[11px] text-gray-400">
+                    ({count})
+                  </span>
                 )}
               </label>
             );
@@ -717,11 +729,11 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
 
       {/* Size / Capacity Filter */}
       {showSize && (
-        <div className="border-b border-gray-100 pb-5">
-          <p className="mb-3 block text-sm font-semibold text-gray-800">
+        <div className="border-b border-gray-100 pb-4">
+          <p className="mb-2.5 block text-xs font-semibold uppercase tracking-wide text-gray-800">
             {activeCategorySlug.includes("phone") ? "Storage Size" : "Size"}
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             {sizes.map((size) => {
               const count = getCount("size", size);
               const isSelected = includesOption(filters.size, size);
@@ -731,7 +743,7 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
                 <label
                   key={size}
                   title={hasFacetData ? `${size} (${count})` : size}
-                  className={`flex h-10 min-w-11 items-center justify-center rounded-lg border px-2 text-xs font-semibold transition-all ${
+                  className={`flex h-8 min-w-10 items-center justify-center rounded-lg border px-2 text-xs font-semibold transition-all ${
                     isSelected
                       ? "border-black bg-black text-white shadow-sm"
                       : isDisabled
@@ -760,11 +772,11 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
 
       {/* Material Filter */}
       {showMaterial && (
-        <div className="border-b border-gray-100 pb-5">
-          <p className="mb-3 block text-sm font-semibold text-gray-800">
+        <div className="border-b border-gray-100 pb-4">
+          <p className="mb-2.5 block text-xs font-semibold uppercase tracking-wide text-gray-800">
             Material
           </p>
-          <div className="space-y-2.5">
+          <div className="space-y-1.5">
             {materials.map((material) => {
               const count = getCount("material", material);
               const isSelected = includesOption(filters.material, material);
@@ -773,13 +785,13 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
               return (
                 <label
                   key={material}
-                  className={`flex items-center justify-between text-sm transition ${
+                  className={`flex items-center justify-between gap-2 text-xs transition ${
                     isDisabled
                       ? "cursor-not-allowed text-gray-300"
                       : "cursor-pointer text-gray-600 hover:text-gray-900"
                   }`}
                 >
-                  <span className="flex items-center">
+                  <span className="flex min-w-0 flex-1 items-center">
                     <input
                       type="checkbox"
                       name="material"
@@ -793,12 +805,14 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
                           event.target.checked,
                         )
                       }
-                      className="mr-3 h-4 w-4 rounded border-gray-300 text-black focus:ring-black disabled:opacity-40"
+                      className="mr-2.5 h-3.5 w-3.5 shrink-0 rounded border-gray-300 text-black focus:ring-black disabled:opacity-40"
                     />
-                    <span>{material}</span>
+                    <span className="truncate">{material}</span>
                   </span>
                   {hasFacetData && (
-                    <span className="text-xs text-gray-400">({count})</span>
+                    <span className="shrink-0 text-[11px] text-gray-400">
+                      ({count})
+                    </span>
                   )}
                 </label>
               );
@@ -811,11 +825,11 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
       <div>
         <label
           htmlFor="filter-max-price"
-          className="mb-2 block text-sm font-semibold text-gray-800"
+          className="mb-2 block text-xs font-semibold uppercase tracking-wide text-gray-800"
         >
           Price Range
         </label>
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           <input
             id="filter-max-price"
             type="range"
@@ -826,7 +840,7 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
             onChange={handlePriceSliderChange}
             className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-gray-200 accent-black"
           />
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-gray-600">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-medium text-gray-600">
             <div className="flex items-center gap-1 rounded-lg border border-gray-200 bg-gray-50 px-2 py-1">
               <span>$</span>
               <input
@@ -836,11 +850,11 @@ export default function FilterSideBar({ facets = {}, collection = "all" }) {
                 max={displayedMaxPrice}
                 value={filters.minPrice}
                 onChange={handleMinPriceChange}
-                className="w-14 bg-transparent text-xs font-semibold text-gray-900 focus:outline-none"
+                className="w-12 bg-transparent text-xs font-semibold text-gray-900 focus:outline-none"
               />
             </div>
             <span className="text-gray-400">to</span>
-            <span className="rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 font-semibold text-gray-900">
+            <span className="max-w-full truncate rounded-lg border border-gray-200 bg-gray-50 px-2 py-1 text-xs font-semibold text-gray-900">
               {formatPrice(displayedMaxPrice, "USD")}
             </span>
           </div>

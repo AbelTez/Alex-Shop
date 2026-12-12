@@ -32,6 +32,7 @@ export default function Collection() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { selectedLocation, setSelectedLocation, isOnline } = useMarketplace();
   const sideBarRef = useRef(null);
+  const itemsContainerRef = useRef(null);
   const [isSideBarOpen, setIsSideBarOpen] = useState(false);
 
   const searchKey = searchParams.toString();
@@ -282,11 +283,15 @@ export default function Collection() {
       nextParams.set("page", String(clamped));
     }
     setSearchParams(nextParams);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (itemsContainerRef.current && itemsContainerRef.current.scrollTop > 0) {
+      itemsContainerRef.current.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   return (
-    <div className="flex flex-col lg:flex-row">
+    <div className="flex flex-col lg:h-[calc(100vh-6.5rem)] lg:flex-row lg:overflow-hidden">
       <div className="flex items-center justify-between p-4 lg:hidden">
         <h1 className="text-2xl uppercase">{collectionTitle}</h1>
         <button
@@ -301,19 +306,22 @@ export default function Collection() {
 
       {isSideBarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+          className="fixed inset-0 z-[60] bg-black/40 lg:hidden"
           onClick={() => setIsSideBarOpen(false)}
         />
       )}
 
       <aside
         ref={sideBarRef}
-        className={`${isSideBarOpen ? "translate-x-0" : "-translate-x-full"} fixed left-0 top-0 z-50 h-full w-72 max-w-[85vw] overflow-y-auto bg-white shadow-xl transition-transform duration-300 lg:static lg:z-auto lg:h-auto lg:w-auto lg:max-w-sm lg:translate-x-0 lg:shadow-none`}
+        className={`${isSideBarOpen ? "translate-x-0" : "-translate-x-full"} fixed left-0 top-0 z-[70] h-full w-68 max-w-[85vw] overflow-x-hidden overflow-y-auto bg-white shadow-xl transition-transform duration-300 lg:sticky lg:top-0 lg:z-auto lg:ml-6 lg:h-full lg:w-64 lg:shrink-0 lg:self-start lg:translate-x-0 lg:bg-transparent lg:py-5 lg:shadow-none`}
       >
         <FilterSideBar facets={resultState.facets} collection={collection} />
       </aside>
 
-      <div className="grow p-4 lg:p-6">
+      <div
+        ref={itemsContainerRef}
+        className="min-w-0 grow p-4 lg:h-full lg:overflow-y-auto lg:p-6"
+      >
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="hidden text-2xl font-bold uppercase lg:block">
